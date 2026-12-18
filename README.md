@@ -96,7 +96,7 @@ All seven skills were re-audited against the docs bundled with `@flue/cli` 2.3.1
 - Eval harness base URL variable: `guide/evals` uses `FLUE_AGENT_URL`; `ecosystem/tooling/vitest-evals` uses `FLUE_BASE_URL`.
 - Dev CORS: `guide/node-target` says reflected origin; `reference/configuration` says localhost-only.
 
-Cloudflare Access, D1 and `@cloudflare/vitest-pool-workers` are not covered by the Flue docs. The one Access note in `flue-serving-and-clients` is Cloudflare knowledge and is labeled as such.
+D1 and `@cloudflare/vitest-pool-workers` are not covered by the Flue docs. Edge auth products (e.g. Cloudflare Access) are out of scope: the skills only cover what Flue documents about auth (middleware before the mount).
 
 ## Authoring
 
