@@ -89,8 +89,8 @@ Since parent and child share a sandbox, **files are the natural hand-off surface
 | Option | Use it when | Watch out for |
 |---|---|---|
 | **Virtual** — `bash(() => new Bash({ fs: new InMemoryFs() }))` from `just-bash` | Untrusted input, data reshaping, no native binaries needed | **Ephemeral** — the filesystem is rebuilt on every initialization, so files vanish between messages. Network is opt-in via `network.allowedUrlPrefixes`. |
-| **`local()`** from `@flue/runtime/node` | Dev tooling, CI, coding agents, self-hosted automation | **No isolation, by design.** Never an isolation boundary for untrusted requests or multiple tenants. |
-| **Remote adapters** (`flue add sandbox e2b`) — Daytona, E2B, Modal, Cloudflare Sandbox, Cloudflare Computer, Vercel, Mirage, … | Real Linux, durable workspaces, per-session isolation | Most provider SDKs have **no mid-flight cancellation** — a cancelled command keeps running remotely and its output is discarded. |
+| **`local()`** from `@flue/runtime/node` | Dev tooling, CI, coding agents, self-hosted automation (**Node target only**, not Cloudflare) | **No isolation, by design.** Never an isolation boundary for untrusted requests or multiple tenants. |
+| **Remote adapters** (`flue add sandbox e2b`) — Daytona, E2B, Modal, Cloudflare Sandbox, Cloudflare Computer (early preview), Vercel, Mirage, … | Real Linux, durable workspaces, per-session isolation | Most provider SDKs have **no mid-flight cancellation** — a cancelled command keeps running remotely and its output is discarded. |
 
 `local()` does **not** inherit `process.env`. Only shell essentials (`PATH`, `HOME`, `USER`, `LANG`, `TERM`, `TMPDIR`) pass by default — never API keys or cloud credentials. Opt in per variable via `env`, and set a key to `undefined` to drop a default. The snapshot is taken once at construction. `env: { ...process.env }` hands the model your entire host environment.
 
@@ -105,4 +105,4 @@ More: `references/sandboxes.md`.
 - Delegating with a terse prompt that assumes the child can see the conversation.
 - Storing anything that must survive in a virtual sandbox — use persistent state, or a durable workspace keyed on the instance id.
 - Passing `env: { ...process.env }` to `local()` outside a fully trusted environment.
-- Assuming `bash`/`grep`/`glob` exist — a sandbox adapter's `tools` function replaces the default set.
+- Assuming `bash`/`grep`/`glob` exist — a sandbox factory's `tools` function replaces the default set.

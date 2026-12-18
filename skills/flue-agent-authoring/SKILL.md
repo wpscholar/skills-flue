@@ -46,9 +46,9 @@ Registration makes an agent addressable by `dispatch()` and `init()`. Serving it
 | Rule | Detail |
 |---|---|
 | `useModel()` exactly once, always | A render that never calls it cannot start. Twice throws. |
-| Resource hooks may be conditional | `useTool`, `useSkill`, `useSubagent` can appear and disappear between renders — unlike React. |
+| Resource hooks may be conditional | `useTool`, `useSkill`, `useSubagent`, `useMcpConnection` (takes effect next submission), `usePersistentState` and the event hooks can appear and disappear between renders — unlike React. |
 | `useDataWriter` names are identity-invariant | Declare them unconditionally, unique names. A delta between renders throws. |
-| `useSandbox` at most once | Only its *presence* is observable across renders. |
+| `useSandbox` at most once | Only its *presence* is observable across renders; a flip swaps the environment at the next turn boundary. |
 | Renders are pure reads | Setters, data writers, and `useDispatchMessage`'s dispatcher throw if called during a render. |
 | Hooks only inside a render | Elsewhere: `[flue] <hook>() was called outside an agent function.` |
 | Duplicate names throw | Within one render, for tools, skills, subagents, and state keys alike. |
@@ -88,9 +88,9 @@ useModel('anthropic/claude-opus-4-6', {
 });
 ```
 
-- `thinkingLevel`: `'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'` (default `'medium'`). Only reaches the wire for reasoning-capable models.
+- `thinkingLevel`: `'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'` (default `'medium'`; an unknown value throws). Only reaches the wire for reasoning-capable models. `guide/models` also lists `'max'` but `reference/agent-hooks-api` does not — avoid it.
 - `compaction`: `reserveTokens` (model-aware, capped at 20 000), `keepRecentTokens` (default 8000), `model`. `compaction: false` disables the *threshold* trigger only — overflow recovery and `harness.compact()` still compact.
-- `useModel` is not callable in a subagent render; a delegate's model comes from its `useSubagent` definition.
+- `useModel` is not callable in a subagent render; a delegate's model and `thinkingLevel` come from its `useSubagent` definition and inherit the parent's when unset.
 
 Specifiers, catalog metadata, custom providers and Workers AI: `references/models-and-providers.md`.
 
@@ -106,11 +106,12 @@ Values must be JSON-serializable. Writes commit **atomically with the unit of wo
 - `useInitialData<T>()` — creation data. **Write-once**: the `initialData` static validates it at instance creation, and data sent to an existing instance is silently ignored.
 - `useDelivery()` — the message currently in front of the model. Read authorization facts from a signal's `attributes` here, never from tool arguments.
 - `useDataWriter(name, { schema })` — streams named data parts to the client. **Strictly one-way out**: the model never sees them and a write never re-renders the agent.
+- `useDispatchMessage()` — a dispatcher bound to this instance; call it from tools or hooks, never during render. Each call is a real delivery (own `useAgentStart` run), so guard with state.
 - `useInstruction(text)` — appends to the returned instructions. This, not a skill, is how you add always-on content.
 
 ## Event hooks
 
-`useAgentStart` (async; once per delivered message — the place to load data before the model runs), `useAgentFinish` (at every would-stop point), `useResponseStart`/`useResponseFinish` (synchronous, once per response; return values merge onto response metadata).
+`useAgentStart` (async; once per delivered message — the place to load data before the model runs; several callbacks run **concurrently**, so never rely on a sibling's writes), `useAgentFinish` (at every would-stop point; `ctx.append` a signal to send the model back to work, capped at 32 cycles per response — an unconditional append fails the submission), `useResponseStart`/`useResponseFinish` (synchronous, once per response; return values merge onto response metadata).
 
 **Callbacks run at-least-once.** Durable outcomes commit atomically per seam and never duplicate, but an external side effect inside one — an email, a page — may rarely happen twice. Guard those with persistent state.
 

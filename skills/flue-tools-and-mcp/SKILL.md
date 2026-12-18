@@ -3,16 +3,16 @@ name: flue-tools-and-mcp
 description: >-
   Give a Flue agent the ability to act — defineTool and useTool with valibot
   schemas, the run result envelope, harness tools, durable tools with step.do,
-  conditional tools, and remote MCP servers via useMcpConnection. Use when
-  adding, reviewing, or debugging tools, tool authorization, or MCP connections
-  in a Flue agent.
+  timeoutMs, conditional tools, approval gates, and remote MCP servers via
+  useMcpConnection. Use when adding, reviewing, or debugging tools, tool
+  authorization, or MCP connections in a Flue agent.
 ---
 
 # Flue Tools and MCP
 
 A tool is a function you write and describe to the model. The model decides **when** to call; your code decides **what happens**.
 
-Current API: `flue docs read guide/tools` · `flue docs read guide/mcp`
+Current API: `flue docs read guide/tools` · `guide/mcp`
 
 ## Shape
 
@@ -42,13 +42,14 @@ Mount it with `useTool(lookupOrder)`, or pass an inline definition object. `defi
 | The description is the model's only documentation | Vague descriptions are the single most common cause of a tool being called wrongly or not at all. |
 | Names must be unique, and some are reserved | `task`, `activate_skill`, `read_skill_resource` are framework-owned. Collisions throw when the tool set is assembled. |
 | Throw, don't swallow | A throw inside `run` becomes an error result the model sees and can react to. It does not crash the agent. |
-| `terminate: true` | Ends the agent's turn once the current tool batch settles. |
+| `terminate: true` | Ends the agent's turn once the current tool batch settles (a multi-tool batch ends only if every result terminates). |
+| `timeoutMs` | Optional per-call bound. On expiry the signal aborts and the model sees a `ToolTimeoutError` result; the conversation continues. Set it on tools that call flaky upstreams. |
 
 `run` also receives `signal` (an `AbortSignal` — a `run` that ignores it is *abandoned*, not awaited, so it cannot wedge the agent), `log` (streamed as conversation events the **model never sees**), and `toolCallId`.
 
 ## Built-in tools
 
-A sandbox adds `read`, `write`, `edit`, `bash`, `grep`, `glob`; without `useSandbox()` there are none, and a sandbox adapter's `tools` function **replaces** that set — check an integration's docs before assuming `bash` exists. See the `flue-skills-subagents-sandboxes` skill.
+A sandbox adds `read`, `write`, `edit`, `bash`, `grep`, `glob`; without `useSandbox()` there are none, and a sandbox adapter's tool factory (`SandboxToolFactory`) can **replace** that set — check an integration's docs before assuming `bash` exists. See the `flue-skills-subagents-sandboxes` skill.
 
 ## Harness tools (`harness: true`)
 
@@ -64,7 +65,7 @@ async run({ harness, data }) {
 ```
 
 - `harness.sandbox` — live file and exec verbs with **no conversation record**. **Throws when the agent declared no sandbox.**
-- `harness.prompt(text, options?)` — a model operation in the harness's own scratch conversation, which repeated calls continue. `options.result` (a valibot schema) requires validated structured data; `options.tools` adds tools for just that operation.
+- `harness.prompt(text, options?)` — a model operation in the harness's own scratch conversation, which repeated calls continue. `options.result` (a valibot schema) requires validated structured data (rejects with `ResultUnavailableError` if the model gives up); `options.tools` adds tools for just that operation.
 
 Harness invocations are scoped to the tool call and **count against the four-level delegation cap**. Tools without the flag cannot reach the runtime at all.
 
@@ -96,13 +97,11 @@ Full signatures, the `run` context table, and a failure-mode lookup: `references
 
 ## Conditional tools
 
-The tool set is program logic — declare it from scratch each render:
+The tool set is program logic — declare it from scratch each render. Gate on persistent state, e.g. `if (approved) useTool(publishRelease);`. Changes announce to the model as a `resources` signal at the next turn boundary. **Changing the set rewrites the provider's tools array and invalidates its prompt cache** — gate on state that changes rarely. The safe exception is a tool unlocked by a completed tool call: current Anthropic models (except Haiku) load the definition at the point it appeared and the cache survives.
 
-```ts
-if (approved) useTool(publishRelease);
-```
+## Approval gates
 
-Changes announce to the model as a `resources` signal at the next turn boundary. **Changing the set rewrites the provider's tools array and invalidates its prompt cache** — gate on state that changes rarely. The safe exception is a tool unlocked by a completed tool call: current Anthropic models (except Haiku) load the definition at the point it appeared and the cache survives.
+Flue has no built-in approval API. Never make `run` wait for a person: a new message only joins the response at a turn boundary, so the approval could never arrive (and the wait burns the durability timeout; an interrupted call is not re-run). Instead: `run` stores the exact arguments in `usePersistentState` keyed by `toolCallId` and returns `{ output: { status: 'pending_approval', ... }, terminate: true }`; a trusted route authenticates the approver and `dispatch`es the decision as a signal (keyed `idempotencyKey: approval:<id>` so the first decision wins); a `useAgentStart` callback runs the **stored** arguments and `append`s the outcome. Make `execute` idempotent (pass the approval id as the key) and decide what happens when no person is present. Full hook and route: `flue docs read guide/tools` (Approval gates).
 
 ## Authorization
 
@@ -136,7 +135,7 @@ useMcpConnection({
 });
 ```
 
-Tools mount as `mcp__<server>__<tool>`. Flue connects when a submission initializes and reuses the connection for the instance's lifetime. An unreachable server **fails the run** unless `optional: true`, and an allowlist naming a tool the server doesn't expose **fails the connection**.
+Tools mount as `mcp__<server>__<tool>`; `transport` defaults to `'streamable-http'` (`'sse'` for legacy servers). Flue connects when a submission initializes and reuses the connection for the instance's lifetime. An unreachable server **fails the run** unless `optional: true`, and an allowlist naming a tool the server doesn't expose **fails the connection**.
 
 **Flue never stores or manages tokens** — OAuth flow, storage, and refresh are yours; the function form of `auth` resolves per request, so rotation works. And **an MCP server can influence your agent**: its tool descriptions enter the prompt and its results enter the conversation. Treat a server you don't control as an untrusted dependency and use the allowlist to limit the surface.
 
@@ -146,7 +145,7 @@ Tools mount as `mcp__<server>__<tool>`. Flue connects when a submission initiali
 
 - Returning a bare object from `run` (throws) instead of `{ output: … }`.
 - Trusting `data.customerId` from tool input as an authorization check.
-- Reaching for `durable: true` everywhere — it is for work that must complete, and it changes recovery semantics.
+- Reaching for `durable: true` everywhere — it changes recovery semantics.
 - Calling `harness.prompt(...)` outside a `step.do` in a durable tool.
-- Flipping tools on state that changes every turn.
 - Mounting a whole third-party MCP server when three tools would do.
+- Making a tool's `run` wait for a human, or flipping tools on state that changes every turn.

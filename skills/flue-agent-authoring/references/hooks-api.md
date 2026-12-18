@@ -46,7 +46,7 @@ interface CompactionConfig {
 
 Unknown option fields throw. An unresolvable specifier fails the submission at initialization. Unset `thinkingLevel` → the harness substitutes `'medium'`.
 
-> The guide page and the reference page disagree on whether `'max'` is a valid `thinkingLevel`. Trust `flue docs read reference/agent-hooks-api` for the installed version.
+> `guide/models` (2.3.1) still lists `'max'` as a `thinkingLevel`; `reference/agent-hooks-api` and its `ThinkingLevel` type do not. Trust the reference, and an unknown value throws.
 
 ## `useSandbox()`
 
@@ -54,7 +54,7 @@ Unknown option fields throw. An unresolvable specifier fails the submission at i
 function useSandbox(sandbox: SandboxFactory, options?: { cwd?: string }): void;
 ```
 
-At most once per render; throws in a subagent render. `createSandbox()` runs once per initialized harness. Re-renders never rebuild the environment — only **presence** is observable, re-read at every turn boundary. A factory swap while staying attached takes effect at the next submission's initialization. A value without `createSandbox` throws; a non-function `tools` property throws.
+At most once per render; throws in a subagent render (delegates share the parent environment). `createSandbox()` runs once per initialized harness; a factory's `tools()`, when present, **replaces** the sandbox-backed tool set. Re-renders never rebuild the environment — only **presence** is observable, re-read at every turn boundary (a flip swaps the environment and emits one `environment` signal). A factory swap while staying attached takes effect at the next submission's initialization. A value without `createSandbox` throws; a non-function `tools` property throws.
 
 ## Resource hooks
 
@@ -67,7 +67,7 @@ function useInstruction(text: string): void;
 ```
 
 - `useTool` — one flat tool set. Duplicate names throw `ToolNameConflictError`. An unmounted tool cannot be called at all.
-- `useMcpConnection` — connects when a submission initializes, all declared servers in parallel; tools mount as `mcp__<server>__<tool>`. Definitions read at first connect (`auth` excepted — resolved per request). A failed connect fails the submission unless `optional: true`. Throws in a subagent render.
+- `useMcpConnection` — connects when a submission initializes, all declared servers in parallel; tools mount as `mcp__<server>__<tool>`. May be conditional (effective next submission). Definitions read at first connect (`auth` excepted — resolved per request). A failed connect fails the submission unless `optional: true`. Throws in a subagent render.
 - `useSkill` — one always-present catalog line per skill; the model pulls instructions with `activate_skill`, delivered as a tool result so the prompt prefix never changes.
 - `useSubagent` — the `task` tool is always present with a fully static spec; the roster lives in the system prompt's "Available Agents" section; with an empty roster the tool is inert.
 - `useInstruction` — text lands after the returned instruction, in call order, joined with blank lines. Non-empty after trimming. Works in root and subagent renders, any number of times.
@@ -111,11 +111,11 @@ curl -X POST https://example.com/agents/triage-agent/issue-17307 \
   -d '{"initialData": {"issue": 17307}, "kind": "user", "body": "New issue."}'
 ```
 
-**Validated once at instance creation. Data sent to an existing instance is ignored and the recorded value never changes.** Pair with `uid: null` to error instead of silently continuing. Returns `undefined` (rather than throwing) inside a subagent render.
+**Validated once at instance creation. Data sent to an existing instance is ignored and the recorded value never changes.** Pair with `uid: null` to error instead of silently continuing. Returns `undefined` (rather than throwing) inside a subagent render, on bare test renders, and when creation carried no data — type it `useInitialData<T | undefined>()` when that applies. Never served to clients, and not a secrets channel.
 
 ## `useDelivery()`
 
-Returns the `DeliveredMessage` currently in front of the model. Inside a subagent render it returns the parent's task prompt. Narration signals never advance its cursor.
+Returns the `DeliveredMessage` currently in front of the model; the cursor advances for joined deliveries and for signals appended by event hooks. Inside a subagent render it returns the parent's task prompt. Narration signals never advance it.
 
 ```ts
 const delivery = useDelivery();
@@ -137,19 +137,19 @@ Each write arrives as a named data part on the conversation message (`{ type: 'd
 ## Event hooks
 
 ```ts
-useAgentStart(async ({ harness }) => { ... });   // once per delivered message; awaited
+useAgentStart(async ({ harness, append, log, signal }) => { ... });   // once per delivered message; awaited; siblings run concurrently
 useAgentFinish(async (ctx) => { ... });          // at every would-stop point; awaited
 useResponseStart(() => ({ startedAt: Date.now() }));                     // synchronous
 useResponseFinish(({ metadata, response }) => ({ ... }));                // synchronous
 ```
 
 - One response may absorb several delivered messages.
-- `useAgentStart`/`useAgentFinish` may be async and receive a harness. `useResponseStart`/`useResponseFinish` are synchronous — a returned promise fails the submission.
+- `useAgentStart`/`useAgentFinish` may be async and receive `{ harness, append, log, signal }` (`useAgentFinish` also gets `response: { toolCalls, usage }`). `append` accepts only `kind: 'signal'` messages and only during the callback; reserved types throw. `useResponseStart`/`useResponseFinish` are synchronous — a returned promise fails the submission.
 - Return values from the response hooks merge onto the response's **metadata** envelope field.
 - Declarations have no durable identity; identity within a render is declaration order.
 - A callback throw fails the submission.
 - **At-least-once.** Guard non-idempotent external effects with persistent state.
-- `useAgentFinish` continuation is capped at **32 cycles per response** (not configurable).
+- `useAgentFinish` continuation is capped at **32 cycles per response** (not configurable); exceeding it fails the submission.
 
 ```ts
 useResponseStart(() => ({ startedAt: Date.now() }));
@@ -164,7 +164,7 @@ useResponseFinish(({ metadata, response }) => ({
 ## Subagent renders
 
 Throw: `useModel`, `useSandbox`, `useMcpConnection`, `usePersistentState`, `useDataWriter`, `useDispatchMessage`, and all four event hooks.
-Work: `useTool`, `useSkill`, `useInstruction`, nested `useSubagent`, custom hooks.
+Work: `useTool`, `useSkill`, `useInstruction`, nested `useSubagent`, custom hooks. A delegate inherits the parent's model and thinking level unless its definition overrides them.
 Degrade: `useInitialData()` returns `undefined`; `useDelivery()` returns the parent's task prompt.
 
 ## Dynamic resource narration

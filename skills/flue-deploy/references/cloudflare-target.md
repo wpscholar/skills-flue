@@ -2,6 +2,21 @@
 
 Live source: `flue docs read guide/cloudflare-target`
 
+## Setup checklist
+
+```ts
+// vite.config.ts
+import { cloudflare } from '@cloudflare/vite-plugin';
+import { flue, flueWorkerConfig } from '@flue/vite';
+export default defineConfig({ plugins: [flue(), cloudflare({ config: flueWorkerConfig() })] });
+```
+
+- `flueWorkerConfig()` contributes exactly: `main` (virtual `virtual:flue/worker`, unless your wrangler sets its own `main`), one DO binding per agent, the `nodejs_compat` flag, and validation that `compatibility_date` is `YYYY-MM-DD` and **>= 2026-04-01**. Everything else in your wrangler config (name, DOs, containers, R2, migrations, `triggers`) passes through untouched. A user binding on a reserved `FLUE_*_AGENT` name must match Flue's generated binding exactly (same `class_name`, no `script_name`/`environment`); a conflicting one is a build error.
+- Build errors to expect: `cloudflare()` before `flue()`; `cloudflare()` without `config: flueWorkerConfig()`; `target: 'cloudflare'` without the plugin; the plugin wrapped in a Promise or injected by another plugin.
+- `package.json`: `"type": "module"` (the Cloudflare plugin is ESM-only), scripts `dev: vite dev`, `build: vite build`, `deploy: vite build && wrangler deploy`.
+- Provider keys: `.dev.vars` locally (gitignore `.dev.vars*` and `.env*`), `npx wrangler secret put NAME` deployed, `wrangler deploy --secrets-file <path>` in CI. `cloudflare/...` models need no key.
+- Doc discrepancy: `reference/configuration` says Flue never reads or writes a wrangler file (the Cloudflare plugin consumes the customizer), while `guide/deploy`, `guide/cloudflare-target` and `guide/migration` still describe a generated `.flue-vite.wrangler.jsonc`. Keep both gitignore entries; harmless either way.
+
 ## Generated Durable Objects
 
 One DO class and Wrangler binding per exported agent function found by the `'use agent'` scan. The name derives from the agent's identity (function name, or `agentName` override); camel-case boundaries split in binding names.
@@ -26,9 +41,29 @@ Direct HTTP prompts and `dispatch(...)` inputs enter the same per-conversation q
 - **Scheduled callbacks await running responses.** A DO runs one alarm at a time, so `schedule()`/`scheduleEvery()` callbacks due mid-response fire only after it settles: delivery is durable; timeliness is not guaranteed while the agent is busy. `queue()` is unaffected, and message steering is unaffected.
 - **CPU limits.** Responses sit well below the default 30-second active-CPU limit; raise `limits.cpu_ms` for heavy computation.
 
-## Local development
+## Application data and secrets
+
+Flue's DO SQLite holds runtime state (streams, attachments, submissions). Keep application data in bindings you declare: your DO classes exported by name from `cloudflare.ts` (binding under `durable_objects.bindings`, plus a `new_sqlite_classes` entry **appended** to the same migration history), R2, Queues, Hyperdrive, Browser Rendering, Send Email. D1 is not mentioned in the 2.3.1 docs (unverified). An agent DO's state sits behind Flue's persisted-format boundary: there is no in-place format migration, so state stamped by a different format version must be cleared or its class retired. Read bindings with `import { env } from 'cloudflare:workers'`.
+
+Secrets are Worker secrets (`wrangler secret put`), read through `env` / the runtime's provider resolution; never put them in messages — settled submissions and dispatch receipts are retained indefinitely.
+
+## Observability and privacy
+
+`createCloudflareTracing()` is installed by default and records prompts, tool arguments and results into Workers Traces **when traces are enabled on the account** (content on by default). For a review UI handling client copy, either set `tracing: false` in `flue.config.ts`, or call `instrument(createCloudflareTracing({ content: false }))` at `app.ts` module scope. Raw error messages and stack traces never ship on this backend.
+
+## Local development and testing
 
 `vite dev` invokes the Worker in workerd via the Cloudflare plugin, with permissive CORS defaults applied by Vite middleware before workerd. Agent-set changes and `wrangler.jsonc` edits regenerate only affected files. The plugin registers agents but **mounts no routes** — `app.ts` remains the route map.
+
+- `flue run` is Node-local and does **not** emulate Cloudflare; agents importing `cloudflare:*` fail under it with a pointer at `vite dev`.
+- Tests: the docs describe only Node-side testing. `start({ agents, providers, db })` from `@flue/runtime/node` boots the runtime in a Vitest process (one runtime per process; one test file per worker), and a faux provider (`fauxProvider(...)` from `@earendil-works/pi-ai` plus `setProvider(faux.provider)`) avoids live-model calls. Agents that depend on `cloudflare:workers` cannot load that way. `@cloudflare/vitest-pool-workers` or Miniflare-style tests are **not** covered by the bundled docs (unverified). Live-model evals over HTTP: `guide/evals`.
+
+## Interruption and middleware boundaries
+
+- After a deploy resets a DO, Flue requeues a prompt only when it can prove the input never reached the provider; otherwise it records an interruption advisory instead of replaying. Dispatched inputs dedupe on `submissionId`; correlate external effects with it or your own idempotency key.
+- Route middleware sees the original request; after admission Flue does **not** keep caller headers, cookies, query or body. Authenticate first, pass identity as message `attributes` / `initialData`.
+- For durable step-level orchestration use Cloudflare Workflows, written in `cloudflare.ts` with the binding in `wrangler.jsonc`; call `init(...).dispatch()` and `read(receipt)` in separate steps.
+- Setting `providers` in config is exhaustive: include `'cloudflare'` or `cloudflare/...` models stop resolving. Customize the AI Gateway with `cloudflareBindingProvider` from `@flue/runtime/cloudflare/workers-ai` via `setProvider(...)` in `app.ts`.
 
 ## Calling a private agent over a service binding
 
@@ -129,6 +164,7 @@ export const cloudflare = extend({
 ```
 
 - Both callbacks type against `CloudflareAgentLike` — a structural view of the Agents SDK base covering `state`, `setState()`, `onStart()`, `schedule()`, `scheduleEvery()`, `queue()`. Typos fail at typecheck. Pass explicit `TBase`/`TEnv` for richer shapes.
+- Native SDK `schedule()`/`scheduleEvery()` callbacks share the DO's alarm with agent execution: one that comes due while a response is running fires after that response settles.
 - **Do not override Flue-owned `fetch()`, `onRequest()`, `onFiberRecovered()`, or `alarm()`.**
 - **Do not add a Worker cron trigger solely to reach `scheduleEvery(...)`** — the Agents SDK scheduling APIs run inside the generated DO after creation. If the application must create the first conversation, expose an authenticated bootstrap route in `app.ts` or get the DO namespace from `env`.
 
@@ -150,7 +186,7 @@ export default {
 };
 ```
 
-Declare each class's binding and migration in `wrangler.jsonc`. **`cloudflare.ts` must not define a default `fetch` handler** — Flue keeps HTTP composition in `app.ts`. Use it for Worker-level events (inbound email, queues, cron). To deliver scheduled input to an agent from these handlers, import the agent function and call `dispatch(Agent, { id, message })`.
+Declare each class's binding and migration in `wrangler.jsonc`. Cron: add `"triggers": { "crons": ["0 9 * * *"] }` to `wrangler.jsonc` (UTC only, no timezone option); the single `scheduled(controller, env)` handler in the default export identifies the firing pattern via `controller.cron`. Keep it thin — `dispatch(...)` and return; nothing durable exists until dispatch resolves. The path is configurable via `cloudflare` in `flue.config.ts`. **`cloudflare.ts` must not define a default `fetch` handler** — Flue keeps HTTP composition in `app.ts`. Use it for Worker-level events (inbound email, queues, cron). To deliver scheduled input to an agent from these handlers, import the agent function and call `dispatch(Agent, { id, message })`.
 
 ## Helper functions
 

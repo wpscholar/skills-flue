@@ -37,7 +37,7 @@ GEMINI_API_KEY="..."          # note: google, not GOOGLE_API_KEY
 GROQ_API_KEY="..."
 ```
 
-Shell-exported values win over file values. Deployed servers read only the real environment. For credentials that are not environment variables, use a custom provider's `auth.apiKey.resolve()` — it runs per request, so rotation works.
+Shell-exported values win over file values. Deployed servers read only the real environment — on Cloudflare, `npx wrangler secret put ANTHROPIC_API_KEY` for the Worker and `.dev.vars` for local `vite dev`. For credentials that are not environment variables, use a custom provider's `auth.apiKey.resolve()` — it runs per request, so rotation works.
 
 ## Changing models mid-conversation
 
@@ -63,7 +63,7 @@ export function Reviewer() {
 
 ## Custom providers
 
-Requires `npm install @earendil-works/pi-ai`. Register at module top level in `app.ts`, **before any agent runs** — but note that `flue run` never loads `app.ts`, so put the registration in the agent module when it must work under the CLI. Registrations key on the provider `id`; each call replaces that ID's previous provider, including a built-in.
+Requires `npm install @earendil-works/pi-ai`. Register at module top level in `app.ts`, **before any agent runs** — but note that `flue run` never loads `app.ts`, so put the registration in the agent module when it must work under the CLI. Registrations key on the provider `id`; each call replaces that ID's previous provider, including a built-in, and a user registration always beats a `providers`-config built-in. On Cloudflare `app.ts` is evaluated in every Durable Object isolate, so top-level registrations apply everywhere.
 
 ```ts
 // src/app.ts — a local Ollama server
@@ -138,7 +138,7 @@ Everything after `cloudflare/` is passed as the model ID to `env.AI.run(...)` �
 
 **Billing gotcha:** `cloudflare/openai/gpt-5.5` bills through Cloudflare; plain `openai/gpt-5.5` uses Flue's direct OpenAI provider and its API key. Completely different paths.
 
-**AI Gateway is on by default** for every `cloudflare/...` call — caching, logging, rate limiting, budget controls. To customize or opt out:
+**AI Gateway is on by default** for every `cloudflare/...` call (the account's `default` gateway, provisioned on demand) — caching, logging, budget controls. Model IDs missing from Pi's catalog still resolve, but with zero metadata (`reasoning: false`, text-only input, unknown context window), so no thinking and no threshold compaction. To customize or opt out:
 
 ```ts
 // src/app.ts
@@ -151,6 +151,7 @@ setProvider(
     binding: env.AI,
     gateway: { id: 'my-gateway', cacheTtl: 300, metadata: { tenant: 'acme' } },
     // ...or `gateway: false` to bypass AI Gateway entirely.
+    // streamIdleTimeoutMs: stall guard, default 5 min; 0 disables.
   }),
 );
 ```

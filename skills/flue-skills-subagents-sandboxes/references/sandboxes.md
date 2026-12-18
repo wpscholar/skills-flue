@@ -71,6 +71,8 @@ async run({ harness, data }) {
 
 ## The local sandbox (Node target)
 
+`local()` exists **only on the Node target** (`@flue/runtime/node`); it is not available on Cloudflare.
+
 ```ts
 import { local } from '@flue/runtime/node';
 
@@ -96,7 +98,7 @@ flue add sandbox e2b        # creates <source-dir>/sandboxes/e2b.ts and installs
 flue add sandbox <docs-url> # build-from-scratch guide against the Sandbox Adapter API
 ```
 
-Catalog: boxd, Cloudflare Computer, Cloudflare Sandbox, Daytona, E2B, exe.dev, islo, Mirage, Modal, Vercel Sandbox, smolvm.
+Catalog: boxd, Cloudflare Computer, Cloudflare Sandbox, Daytona, E2B, exe.dev, islo, Mirage, Modal, Vercel Sandbox. (Cloudflare Sandbox is platform-native, not a generated adapter module: `flue add sandbox cloudflare`, Cloudflare target only.)
 
 > Adapters are deliberately thin: your application creates, reuses, and deletes provider sandboxes; Flue only connects to what you hand it and **never destroys provider infrastructure**.
 
@@ -143,7 +145,7 @@ Keep knowledge the agent must not lose in **persistent state**; keep files that 
 
 ## Cloudflare options
 
-- **Cloudflare Sandbox** — container-backed Linux for git, package installs, native binaries, real filesystems. Export the sandbox DO class from `cloudflare.ts`, declare its binding and container image in `wrangler.jsonc`, then wrap the RPC stub with `cloudflareSandbox(getSandbox(env.Sandbox, id))` from `@flue/runtime/cloudflare`.
-- **Cloudflare Computer** (`flue add sandbox cloudflare-computer`) — a durable, SQLite-backed `Workspace` inside the agent's own Durable Object, with shell execution via a just-bash Dynamic Worker. Standard tools remain, but commands run in a **JavaScript shell**: coreutils and text tools work; **native binaries and package managers do not**.
+- **Cloudflare Sandbox** — container-backed Linux for git, package installs, native binaries, real filesystems. Needs the **Workers Paid plan** (Containers) and, for `vite dev`, a running **Docker** daemon (deployed Workers don't need it). Install `@cloudflare/sandbox`, export `Sandbox` from the source-root `cloudflare.ts` (`export { Sandbox } from '@cloudflare/sandbox'`), add the DO binding, a new migration entry and the container image to `wrangler.jsonc`, keep a project-root `Dockerfile` whose image tag matches the installed package version, then `useSandbox(cloudflareSandbox(getSandbox(env.Sandbox, id)), { cwd: '/workspace' })` with `cloudflareSandbox` from `@flue/runtime/cloudflare` and `id` from `AgentProps`. Easiest path: `flue add sandbox cloudflare`. Keyed on the agent id, so each conversation gets its own container workspace.
+- **Cloudflare Computer** (`flue add sandbox cloudflare-computer`) — a durable, SQLite-backed `Workspace` (about 10 GB cap) inside the agent's own Durable Object, with shell execution via a just-bash Dynamic Worker. The **full standard tool set** applies (no `tools` override), but commands run in a **JavaScript shell**: coreutils and text tools work; **native binaries and package managers do not**. Extra wiring: a beta-gated `worker_loaders` binding (`{ "binding": "LOADER" }`), the `experimental` compatibility flag alongside `nodejs_compat`, `WorkspaceServiceProxy` re-exported from `cloudflare.ts`, and each sandbox-using agent module re-exporting `workspaceHost` as `cloudflare`. No API keys. **`@cloudflare/computer` is an early preview — experiments and prototypes, not production.** Import its helpers (`getComputerSandbox`, `getComputerWorkspace`) from your generated adapter file, not `@flue/runtime/cloudflare`.
 
-Use Computer when a durable workspace and shell-expressible work are enough; use Sandbox when you need a full Linux environment.
+Use Computer when a durable workspace and shell-expressible work are enough (and preview status is acceptable); use Sandbox when you need a full Linux environment. Treat network egress, mounted data, and credentials as application security decisions.

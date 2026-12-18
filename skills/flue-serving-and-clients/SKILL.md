@@ -73,6 +73,13 @@ app.use('/agents/*', cors({
 }));
 ```
 
+### Auth across the admission boundary
+
+Mount middleware sees the **original** inbound request, but after admission Flue forwards a deterministic internal request and does **not** persist or reconstruct the caller's headers, cookies, query, URL or body. So authenticate *before* the mount and carry any non-secret correlation the agent needs later in application-owned input or storage (e.g. signal `attributes`, `initialData`, or a server-issued id).
+
+- On Cloudflare, static assets are served *before* the Worker unless `assets.run_worker_first` lists every prefix where `app.ts` mounts agents or channels (e.g. `["/api/*", "/agents/*", "/channels/*"]`).
+- `dispatch()` — including from a cron `scheduled` handler — needs no mount and bypasses HTTP middleware by design, so route-level auth never applies to it.
+
 ## Reaching an agent from server code
 
 ```ts
@@ -94,8 +101,8 @@ const receipt = await dispatch(SupportAssistant, {
 Summaries here; full detail in `references/`.
 
 - **Channels** (`flue add channel slack`) are **inbound-only** verified webhook ingress. Outbound calls use the provider's own SDK, wrapped as tools with the destination bound in trusted code. **Channel packages do not deduplicate** — always pass the provider's redelivery-stable id as `idempotencyKey`. Never put short-lived provider tokens (`response_url`, interaction tokens) into signal messages: signals land in model context and durable history. → `references/channels.md`
-- **Schedules**: Flue has no scheduler. Node uses an in-process cron in `app.ts` (fires in **every replica** and under `vite dev` — gate it); Cloudflare uses Cron Triggers, which run on **UTC** with no timezone option, through a Worker's single `scheduled` handler. → `references/schedules.md`
-- **Database**: `src/db.ts` default-exports a `PersistenceAdapter`. **Node target only — a `db.ts` on Cloudflare is rejected at build time.** Without one, state is in-memory and lost on restart. A shared external database does **not** give you active-active: exactly one live Node owner per conversation. → `references/database.md`
+- **Schedules**: Flue has no scheduler. Node uses an in-process cron in `app.ts` (fires in **every replica** and under `vite dev` — gate it); Cloudflare uses `triggers.crons` in `wrangler.jsonc`, which run on **UTC** with no timezone option, through the single `scheduled` handler in `src/cloudflare.ts`'s default export. → `references/schedules.md`
+- **Database**: `src/db.ts` default-exports a `PersistenceAdapter`. **Node target only — a `db.ts` on Cloudflare is rejected at build time** (conversations live in each agent's Durable Object SQLite; your own business data needs your own bindings). Without a `db.ts` on Node, state is in-memory and lost on restart. A shared external database does **not** give you active-active: exactly one live Node owner per conversation. → `references/database.md`
 
 ## Clients
 

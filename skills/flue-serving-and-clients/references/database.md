@@ -16,6 +16,17 @@ Attachment payloads are stored alongside the conversation as immutable records t
 
 Flue does **not** store sandbox files or installed dependencies, external API side effects, provider credentials, or your application's data. A durable database does not make a sandbox durable, and a durable workspace does not preserve conversation history.
 
+## Application data on Cloudflare (relational storage)
+
+The bundled docs give **no Flue-managed relational store for your own data** — and no D1 integration or guidance (D1 is not mentioned anywhere in the 2.3.1 docs; using it would be a plain Worker binding you declare in `wrangler.jsonc`, unverified against Flue). What they do say:
+
+- Conversations, attachments and accepted submissions live in each agent's own Durable Object SQLite, automatically. `db.ts` is rejected on this target (`[flue] Custom persistence (db.ts) is not supported on the Cloudflare target`).
+- Application-owned storage is yours to declare: your own Durable Object classes exported from `src/cloudflare.ts` (binding in `durable_objects.bindings` plus an ordered `new_sqlite_classes` migration appended to the same history), R2, Queues, Hyperdrive. Agents reach them through `env` (`import { env } from 'cloudflare:workers'`).
+- **Keep application data in bindings you declare**, not in an agent DO's storage: that state sits behind Flue's persisted-format boundary. Flue stamps each DO database with a format version (`flue_meta`) and refuses to open a database stamped by an unknown or newer format, with no in-place migration.
+- Settled submission data and dispatch receipts are retained indefinitely; treat persisted inputs as sensitive and do not submit secrets in messages.
+
+For approval or audit records that tools write, keep them in your own binding and have the tool call it; Flue records only that the tool ran and what it returned.
+
 ## `src/db.ts`
 
 ```ts

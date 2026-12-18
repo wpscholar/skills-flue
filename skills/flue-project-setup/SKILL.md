@@ -22,20 +22,21 @@ flue docs read guide/project-layout
 flue docs search "source root"
 ```
 
-**Prefer this over the website.** It always matches the installed version, and parts of the published docs are stale:
-
-- **Do not trust the `index.md` raw-markdown mirrors.** On several pages (`cli/overview`, `cli/run`, `cli/init`, `guide/subagents`) `<url>index.md` serves a **May 2026 pre-v2 snapshot** while the rendered HTML page is current. `/docs/cli/overview/index.md` still advertises `flue dev`, `flue build`, `flue connect` and `flue logs` — none of which exist.
-- **`/docs/cli/run/` and `/docs/cli/init/`** are stale in rendered form too. They describe the removed workflow-era CLI and tell you to import `defineConfig` from `@flue/cli/config`. Use `cli/overview` and `guide/migration` instead.
+**Prefer this over the website.** It always matches the installed version; if the website disagrees with `flue docs`, `flue docs` wins.
 
 ## Scaffold
 
-Requires **Node.js ≥ 22.19**.
+Requires **Node.js 22.19 or newer**.
 
 ```bash
-npx flue init            # interactive: prompts for target and server setup
+npx flue init [dir]                          # interactive: prompts for target and server setup
+npx flue init ./bot --target cloudflare      # no prompts; cloudflare implies --deploy
+npx flue init --target node --deploy         # Node with vite.config.ts + src/app.ts (off by default on node)
 ```
 
-Manual: `npm install @flue/runtime @flue/cli vite @flue/vite hono` (add `@cloudflare/vite-plugin` for the Cloudflare target).
+Flags: `--target <node|cloudflare>`, `--deploy`, `--force` (overwrite existing skeleton files). `init` only writes files — run `npm install` after.
+
+Manual: `npm install @flue/runtime @flue/cli @flue/vite hono vite` (Cloudflare adds `-D @cloudflare/vite-plugin wrangler` and needs `"type": "module"` in `package.json`).
 
 ## Source root — first match wins, layouts never merge
 
@@ -45,7 +46,7 @@ Resolution order: `.flue/` → `src/` (recommended) → project root. **If `.flu
 |---|---|---|
 | `src/app.ts` | **Yes** | Route map; default export is the server (`Fetchable`). |
 | `src/db.ts` | No | Persistence adapter. **Node target only** — a `db.ts` on Cloudflare is rejected at build time. |
-| `src/cloudflare.ts` | No | Worker-level non-HTTP handlers (`scheduled`, queues, email) and your own DO/Workflow classes. Must **not** export a default `fetch`. |
+| `src/cloudflare.ts` | No | Cloudflare only. Named exports become Worker exports (your own DO classes); the default export carries non-HTTP handlers (`scheduled`, queues, email) and must **not** define `fetch`. |
 | `vite.config.ts` | No | Build config. |
 | `flue.config.ts` | No | Project config; every field optional. |
 
@@ -53,15 +54,15 @@ Resolution order: `.flue/` → `src/` (recommended) → project root. **If `.flu
 
 ```ts
 import { cloudflare } from '@cloudflare/vite-plugin'; // Cloudflare target only
-import { flue } from '@flue/vite';
+import { flue, flueWorkerConfig } from '@flue/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  plugins: [flue(), cloudflare()],
+  plugins: [flue(), cloudflare({ config: flueWorkerConfig() })],
 });
 ```
 
-**`flue()` must come before `cloudflare()`.** The plugin resolves config, scans `'use agent'` modules, and stamps each agent's durable identity as a string literal so minification can't corrupt it.
+**`flue()` must come before `cloudflare()`**, and on Cloudflare pass `config: flueWorkerConfig()` — it injects the generated Worker entry (`main`) and one Durable Object binding per agent, and omitting it is a build error. The plugin also scans `'use agent'` modules and stamps each agent's durable identity as a string literal so minification can't corrupt it. Your `wrangler.jsonc` still owns the name, `compatibility_date` (≥ `2026-04-01`), `nodejs_compat` (declare it yourself — `reference/configuration` says `flueWorkerConfig()` adds it, but `guide/cloudflare-target` and `guide/deploy` say you must), and **Durable Object migrations** (`new_sqlite_classes` per agent class, e.g. `FlueTriageAgent`).
 
 Commands: `vite dev` (port 5173), `vite build`, `vite preview`. There is no `flue dev` or `flue build`.
 
@@ -73,17 +74,17 @@ import { defineConfig } from '@flue/runtime/config'; // NOT @flue/cli/config
 export default defineConfig({ target: 'node' });
 ```
 
-Fields: `target` ('node' | 'cloudflare', auto-detected from the plugin array), `app`, `db`, `cloudflare`, `agents` (glob narrowing the scan), `providers`, `tracing`. Full table: `references/configuration.md`.
+Fields: `target` ('node' | 'cloudflare', auto-detected from the plugin array), `app`, `db`, `cloudflare`, `agents` (glob narrowing the scan), `providers`, `tracing`. Unknown fields are an error. The file is loaded by Node itself (not Vite): erasable TypeScript only, no Vite aliases. Full table: `references/configuration.md`.
 
-**`providers` is exhaustive.** `flue({ providers: ['anthropic'] })` trims the build, and any specifier naming another provider then fails at resolution. On Cloudflare include `'cloudflare'` if agents use `cloudflare/...` models. Omit the field to keep all providers.
+**`providers` is exhaustive.** `flue({ providers: ['anthropic'] })` trims the build, and any specifier naming another provider then fails at resolution. On Cloudflare include `'cloudflare'` if agents use `cloudflare/...` models (naming it on Node is a config error). Omit the field to keep all providers.
 
 ## Credentials
 
 `.env` at the project root — `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` (Google), `GROQ_API_KEY`, `CLOUDFLARE_API_KEY`. Shell-exported values always win.
 
-- `vite dev` loads Vite's standard `.env` set. `flue run` loads only the root `.env` (`--env <path>` to override).
-- **Built servers never load `.env`** — supply real environment variables. Cloudflare: `wrangler secret put`, `.dev.vars` locally.
-- Never commit `.env`.
+- Node-target `vite dev` loads Vite's standard `.env` set. `flue run` loads only the root `.env` (`--env <path>` to override).
+- **Built servers never load `.env`** — supply real environment variables. Cloudflare: `npx wrangler secret put`, and `.dev.vars` locally in `vite dev` (use `.dev.vars` or `.env`, not both — `.dev.vars` wins).
+- Never commit `.env` or `.dev.vars*`.
 
 ## Blueprints
 
@@ -109,5 +110,5 @@ Read `references/migration-from-beta.md` before touching code. **Persisted state
 - Adding `db.ts` to a Cloudflare project (build error), or expecting it to be picked up by a `start()` script (pass `db:` directly).
 - Putting `cloudflare()` before `flue()` in the plugin array.
 - Mixing `.flue/` and `src/` and expecting both to be scanned.
-- Trusting `/docs/cli/run/`, `/docs/cli/init/`, or any `index.md` mirror; importing `defineConfig` from `@flue/cli/config`.
+- Importing `defineConfig` from `@flue/cli/config` (removed; v2 uses `@flue/runtime/config`).
 - Committing `.flue-vite/` or `.flue-vite.wrangler.jsonc` — both are generated; gitignore them.
