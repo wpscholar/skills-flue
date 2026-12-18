@@ -67,7 +67,9 @@ export default {
 
 - **Cloudflare evaluates cron expressions in UTC. There is no timezone option.**
 - A Cloudflare Worker has a single `scheduled` handler, so when `crons` lists several patterns, use `controller.cron` to identify which one fired.
-- `dispatch(...)` here needs no mount and bypasses HTTP middleware, admitting durably to the agent's Durable Object before resolving.
+- `dispatch(...)` here needs no mount and bypasses HTTP middleware, admitting durably to the agent's Durable Object before resolving. Because it bypasses HTTP middleware, a cron-driven agent is unaffected by (and unprotected by) any auth or Cloudflare Access policy in front of the Worker's routes.
+- `scheduled(controller, env)` also receives `env`, so it can reach your own bindings (e.g. a Durable Object) before dispatching. The handler lives in the **default export of `src/cloudflare.ts`** (path configurable via the `cloudflare` field in `flue.config.ts`) and must not define `fetch`.
+- To test a handler locally, `flue run` does not emulate Cloudflare (agents importing `cloudflare:*` fail under it); use `vite dev`. Whether `wrangler`'s scheduled-event test endpoint works with the Flue-generated entry is not covered by the bundled docs.
 - **Nothing durable exists until `dispatch(...)` resolves**, so a handler that throws before admission delivers nothing for that fire. Keep the handler thin: dispatch and return.
 
 **Alternative for per-conversation timers:** the Agents SDK `schedule()` / `scheduleEvery()` APIs, reachable through the per-module `extend()` extension point. Those callbacks share the conversation's Durable Object with agent execution, so one that comes due while a response is running fires only after it settles — delivery is durable, timeliness is not. A Cron Trigger is right when the schedule must address or create conversations from outside.
@@ -128,4 +130,5 @@ flue run src/agents/reporter.ts \
 
 - **Missed fires.** An in-process Node scheduler fires only while running; fires during downtime or a deploy are skipped, and cron libraries do not replay them on restart. Use a platform scheduler, or track the last completed run and catch up at startup. On Cloudflare the platform invokes `scheduled` on cadence with no traffic required.
 - **Overlap.** Deliveries to one conversation never run concurrently — inputs are processed in accepted order, and a message arriving mid-response joins at a turn boundary. Overlapping fires against a fixed id queue or coalesce; they cannot double-run the agent. `protect: true` matters mainly when the callback awaits a settled reply rather than a fast admission. Per-fire ids are independent conversations and *do* run concurrently.
+- **Cloudflare Workflows** (separate from Cron Triggers) can orchestrate multi-step runs around an agent: put `init(...).dispatch()` in its own `step.do` and the `read(receipt)` in the next (see `flue docs read guide/workflows`).
 - **Durability.** With Node's in-memory default, admitted work lasts only as long as the process. On Cloudflare, admission is durable in the Durable Object and interrupted processing is reconciled — which makes delivery **at-least-once**. Design a scheduled agent's external side effects to be idempotent.

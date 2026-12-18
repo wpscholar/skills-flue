@@ -49,6 +49,7 @@ interface FlueClient {
   wait(admission: AgentSendResult, options?: AgentWaitOptions): Promise<void>;
   abort(options?: { signal?: AbortSignal }): Promise<AgentAbortResult>;
   history(options?: FlueConversationHistoryOptions): Promise<FlueConversationSnapshot>;
+  historyBefore(cursor: string, options: { limit: number; signal?: AbortSignal }): Promise<FlueConversationHistoryPage>;
   observe(options?: AgentConversationObserveOptions): AgentConversationObservation;
   attachmentUrl(attachmentId: string): string;
 }
@@ -60,9 +61,12 @@ interface FlueClient {
 | `read()` | `wait()`'s stream follow, then one `history()` read. Also accepts a **bare submission id**, so a process that persisted only the admission can re-attach later. |
 | `wait()` | reads `GET <url>?view=updates` |
 | `history()` | `GET <url>?view=history` |
+| `historyBefore()` | Older page of messages, from the `before` cursor of a bounded read |
 | `observe()` | `history()` to hydrate, then the updates stream |
 | `abort()` | `POST <url>/abort` — aborts the **conversation's** in-flight and queued work. There is no per-submission abort. |
 | `attachmentUrl()` | resolves `<url>/attachments/<attachmentId>` |
+
+`history({ limit })` and `observe({ limit })` read only the newest N messages and return a `before` cursor (`null` at the start of the conversation) for `historyBefore()` — use them for long conversations instead of loading everything. Treat the cursor as opaque.
 
 Every HTTP method rejects with `FlueApiError` on a non-2xx response; `wait()` and `observe()` also surface stream errors. `read()` throws `FlueExecutionError` when the run fails or is aborted.
 
@@ -81,7 +85,7 @@ interface AgentPromptOptions {
 - `uid` — omitted: unconditional. A string: continue only that incarnation; a missing instance or mismatched uid rejects 404 `agent_instance_not_found` and nothing is delivered (cannot be combined with `initialData`). `null`: create only; an existing instance rejects 409 `agent_instance_exists`, with the existing uid in `body.error.meta.uid`.
 - `signal` aborts the **HTTP request**, not agent work. That is `abort()`.
 
-`DeliveredMessage` is `{ kind: 'user', body, attachments? }` or `{ kind: 'signal', type, body, attributes?, tagName? }`. Image attachments are capped at **14 MiB each**.
+`DeliveredMessage` is `{ kind: 'user', body, attachments? }` or `{ kind: 'signal', type, body, attributes?, tagName? }`. Attachments (user messages only) are base64 `image` or PDF `document` parts; the server rejects `data` longer than **14 MiB of characters**. Documents reach the model natively on Anthropic, Google and OpenAI Responses models; elsewhere they are replaced by a text placeholder.
 
 ## Service bindings and custom transports
 
@@ -100,7 +104,7 @@ The same override injects a test transport.
 ## React
 
 ```bash
-pnpm add @flue/react @flue/sdk
+npm install @flue/react @flue/sdk
 ```
 
 No provider or root configuration. `@flue/react` exports only `useFlueAgent`.
@@ -118,7 +122,7 @@ export function Chat({ conversationId }: { conversationId: string }) {
 }
 ```
 
-Options: `url`, `client`, `live: 'long-poll'`. Returns `messages`, `sendMessage()`, `status`, `historyReady`, `refresh()`.
+Options: `url`, `client`, `live: 'long-poll'`. Returns `messages`, `sendMessage()`, `status`, `historyReady`, `refresh()`. `sendMessage(message, options)` takes the SDK send controls (`idempotencyKey`, `initialData`, `uid`, `signal`) plus `images` / `documents` conveniences folded into `attachments`.
 
 - **`sendMessage()` inserts the user message immediately and resolves when the server accepts the prompt, not when generation completes.** The stream then reconciles the optimistic message with its persisted version without disrupting ordering.
 - `status` distinguishes connection, submission, streaming, and error phases. `historyReady` becomes `true` once durable history loads as a coherent snapshot and stays `true` across reconnections.
@@ -144,4 +148,4 @@ During SSR the hook returns empty, idle state and opens no connections; a relati
 
 Full option and type reference: the `@flue/react` package README (`https://github.com/withastro/flue/tree/main/packages/react#readme`) and the `examples/react-chat` example.
 
-> Known doc discrepancy: `sdk/flue-client` says `observe()`'s `live` option defaults to `'long-poll'`; `guide/migration` says SSE with long-poll fallback. Check the installed version with `flue docs read sdk/flue-client`.
+> Known doc discrepancy, still present in 2.3.1: `sdk/flue-client` says `observe()`'s `live` option defaults to `'long-poll'`; `guide/react` and `guide/migration` say SSE with long-poll fallback. Don't rely on the default: pass `live: 'sse'` or `'long-poll'` explicitly. (`sdk/flue-client` also omits `idempotencyKey` from `AgentPromptOptions` while `guide/react` lists it among send controls.)

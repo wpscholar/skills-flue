@@ -30,15 +30,17 @@ Scope: the subscription is **isolate-scoped and live-only** — no durable repla
 
 ## What the stream contains
 
-Every event carries the event-format version, a per-context `eventIndex`, a `timestamp`, and applicable correlation fields: `agentName`, `conversationId`, `instanceId`, `submissionId`, `operationId`, `turnId`, `taskId`.
+Every event carries the event-format version (`v: 3`), a per-context `eventIndex`, a `timestamp`, and applicable correlation fields: `agentName`, `conversationId`, `instanceId`, `submissionId`, `operationId`, `turnId`, `taskId`.
 
 | Events | Activity |
 |---|---|
 | `agent_start`, `agent_end`, `idle` | Agent loop lifecycle |
+| `submission_queued`, `submission_running` | Admission and each attempt start (at-least-once; `submission_running` re-emits on every recovery attempt). With `submission_settled`, keyed by `submissionId`, they give a supported busy/idle derivation per instance |
+| `submission_recovery` | A durable submission is being recovered after interruption |
 | `submission_settled` | A durable submission reached `completed`, `failed`, or `aborted` — **the reliable terminal signal** |
 | `operation_start`, `operation` | Prompt, skill, task, shell, and compact operation boundaries, with duration and rolled-up usage |
 | `turn_start`, `turn_request`, `turn`, `turn_messages` | Model turns |
-| `message_*`, `text_delta`, `thinking_*` | Live message and reasoning progress |
+| `message_*`, `text_delta`, `thinking_*`, `toolcall_delta` | Live message and reasoning progress |
 | `tool_start`, `tool` | Tool execution, correlated by `toolCallId` |
 | `task_start`, `task` | Subagent delegation, with result, error state, and duration |
 | `compaction_start`, `compaction` | Context compaction, with message counts and usage |
@@ -127,7 +129,7 @@ observe((event) => {
 
 - **Sentry** — terminal failures as issues, every log in Sentry Logs, optional AI traces with content off by default. `flue add tooling sentry`
 - **Braintrust** — LLM tracing: operations as traces with model, tool, task, and compaction spans plus usage. `flue add tooling braintrust`
-- **OpenTelemetry** — standards-based GenAI spans, metrics, and logs.
+- **OpenTelemetry** — standards-based GenAI spans, metrics, and logs (`@flue/opentelemetry` + `@opentelemetry/api`; it does not configure an SDK, exporter, sampling, or flushing). `contentBudgetBytes` can raise the 56 KiB per-span pool for backends without workerd's cap.
 
 ```ts
 import { createOpenTelemetryInstrumentation } from '@flue/opentelemetry';
@@ -136,13 +138,15 @@ import { instrument } from '@flue/runtime';
 instrument(createOpenTelemetryInstrumentation());
 ```
 
+Sentry on Cloudflare uses `@sentry/cloudflare` with `instrumentDurableObjectWithSentry(...)` around each generated agent DO (never `@sentry/node`); Braintrust uses the same module on both targets but its Cloudflare delivery is best-effort (final spans can be lost when an isolate idles). Both export per isolate. Store keys (e.g. the Braintrust API key) as Worker secrets, not `vars`.
+
 Span-producing integrations register through `instrument(...)`, which pairs an observer with an execution interceptor so spans wrap live agent, model, tool, and task execution. They compose — an error reporter and a tracer can subscribe side by side.
 
 ## Cloudflare
 
-Agent work is visible to the platform's own observability with no Flue-side wiring: admission answers immediately, then the response executes start-to-settlement as a **single invocation**. Workers Logs attributes tool and hook logs to the response that wrote them; Workers Traces captures one trace per response with model calls and other subrequests as spans. Both are enabled in `wrangler.jsonc`.
+Agent work is visible to the platform's own observability with no Flue-side wiring: admission answers immediately, then the response executes start-to-settlement as a **single invocation**. Workers Logs attributes tool and hook logs to the response that wrote them; Workers Traces captures one trace per response with model calls and other subrequests as spans. Both are enabled in `wrangler.jsonc` (`"observability": { "enabled": true, "traces": { "enabled": true } }`; traces are open beta). Agent-level spans are a platform no-op until traces are enabled, when the invocation is unsampled, or on runtimes without the Workers custom-spans API.
 
-`createCloudflareTracing()` is installed by default. Install it yourself **only to customize** the content policy, and only at `app.ts` module scope — an explicit install registers ahead of the default and replaces it, and a **post-startup install throws** because the registration slot is taken. `tracing: false` in `flue.config.ts` removes agent tracing from the build.
+`createCloudflareTracing()` is installed by default. Install it yourself **only to customize** the content policy, and only at `app.ts` module scope — an explicit install registers ahead of the default and replaces it, and a **post-startup install throws** because the registration slot is taken. `tracing: false` in `flue.config.ts` removes agent tracing from the build. `createCloudflareTracing({ contentBudgetBytes })` can only **tighten** the 56 KiB pool: workerd's 64 KiB span-attribute cap is a platform limit, and a larger value silently drops oversized writes (and can suppress the usage/finish/error attributes after them).
 
 ```ts
 instrument(createCloudflareTracing({ content: false }));

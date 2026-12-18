@@ -85,7 +85,7 @@ Scope traps:
 
 ## Reading the stream
 
-Events carry `v`, `eventIndex`, `timestamp`, and correlation fields (`agentName`, `conversationId`, `instanceId`, `submissionId`, `operationId`, `turnId`, `taskId`). Families: agent lifecycle (`agent_start`/`agent_end`/`idle`), `submission_settled`, operations, turns, messages and deltas, `tool_start`/`tool`, `task_start`/`task`, compaction, and `log`.
+Events carry `v`, `eventIndex`, `timestamp`, and correlation fields (`agentName`, `conversationId`, `instanceId`, `submissionId`, `operationId`, `turnId`, `taskId`). Families (27 types in the v3 vocabulary): agent lifecycle (`agent_start`/`agent_end`/`idle`), submission lifecycle (`submission_queued`/`submission_running`/`submission_recovery`/`submission_settled`), operations, turns, messages and deltas, `tool_start`/`tool`, `task_start`/`task`, compaction, and `log`.
 
 Three traps:
 
@@ -99,9 +99,9 @@ Usage fields (`input`, `output`, `cacheRead`, `cacheWrite`, `totalTokens`, `cost
 
 ## Providers
 
-No bundled dashboard. `flue add tooling sentry` (terminal failures as issues, logs, optional AI traces with content off by default) · `flue add tooling braintrust` (LLM tracing with model, tool, task and compaction spans) · `@flue/opentelemetry` (`createOpenTelemetryInstrumentation()` registered with `instrument(...)`). They compose — an error reporter and a tracer can subscribe side by side.
+No bundled dashboard. `flue add tooling sentry` (terminal failures as issues, logs, optional AI traces with content off by default; **on Cloudflare it uses `@sentry/cloudflare` wrapping each agent Durable Object — never `@sentry/node`**) · `flue add tooling braintrust` (LLM tracing with model, tool, task and compaction spans; on Cloudflare delivery is best-effort and final spans can be lost when an isolate goes idle) · `@flue/opentelemetry` (`createOpenTelemetryInstrumentation()` registered with `instrument(...)`; you own the SDK and exporter). They compose — an error reporter and a tracer can subscribe side by side.
 
-On Cloudflare, agent work is visible to Workers Logs and Workers Traces with no Flue-side wiring, and `createCloudflareTracing()` is installed by default. Install it yourself **only to customize** — at `app.ts` module scope, since a post-startup install throws.
+On Cloudflare, agent work is visible to Workers Logs and Workers Traces with no Flue-side wiring, and `createCloudflareTracing()` is installed by default — but spans only flow once `observability: { enabled: true, traces: { enabled: true } }` is set in `wrangler.jsonc` (otherwise it is a no-op). Install it yourself **only to customize** — at `app.ts` module scope, since a post-startup install throws; `tracing: false` in `flue.config.ts` drops it from the build.
 
 ## Sensitive content — decide this deliberately
 
@@ -109,7 +109,7 @@ Runtime events can contain prompts, system instructions, reasoning, tool argumen
 
 > For every exporter that leaves Cloudflare, installing an instrumentation with `instrument(...)` **is** the consent: nothing is emitted by merely deploying, but once that line exists, prompts and tool payloads flow to the receiving backend.
 
-Every adapter takes the same two controls: `content: false` (capture off entirely) and `content: { transform }` (redact, drop by `scope.contentType`, or tighten the byte budget). Two protections hold unconditionally: `turn_request` events never leave the process, and image content blocks never carry raw bytes.
+Every adapter takes the same two controls: `content: false` (capture off entirely) and `content: { transform }` (redact, drop by `scope.contentType`, or tighten the byte budget with `truncateContent`). Two protections hold unconditionally: `turn_request` events never leave the process, and image content blocks never carry raw bytes.
 
 Review the retention and access controls of whatever receives your traces.
 

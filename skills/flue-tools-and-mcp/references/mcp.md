@@ -28,7 +28,8 @@ Tools mount as **`mcp__<server>__<tool>`** (e.g. `mcp__linear__create_issue`) so
 - A server that can't be reached **fails the run** with an error; the next message retries. `optional: true` runs without that server's tools instead, and the model is told they are unavailable (via a `resources` signal with `resource="mcp"`, emitted once per degraded submission).
 - Definitions are read at first connect — **`auth` excepted, which resolves per request**.
 - The declaration may be conditional, like a tool mount. `useMcpConnection` throws in a subagent render.
-- Default request timeout is 60 s.
+- Default request timeout is 60 s (`timeoutMs`; `resetTimeoutOnProgress: true` resets it on server progress notifications).
+- Other definition fields: `transport` (`'streamable-http'` default, `'sse'` legacy), `headers` (static; use `auth` for credentials), `requestInit`, `fetch`. Unknown fields throw. On a 401 the transport re-resolves `auth` once and retries.
 
 ## Authentication
 
@@ -114,4 +115,8 @@ export function ProjectAssistant() {
 }
 ```
 
-Also usable from a standalone Node script through the JavaScript API. Use this when you need to rename, narrow, or wrap a server's tools rather than mount them verbatim.
+Also usable from a standalone Node script through the JavaScript API. Use this when you need to rename, narrow, or wrap a server's tools rather than mount them verbatim. Adapted definitions are complete (don't wrap them in `defineTool()`), and call `connection.close()` at shutdown.
+
+**Cloudflare: do not `await createMcpConnection()` at module scope.** Workers prohibit network I/O in global scope, so the Worker fails to boot (invisible under `vite dev`, surfaces at `wrangler dev`/deploy). Top-level await is Node-target only; on Cloudflare use `useMcpConnection()`.
+
+Adapted tools preserve the server's MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) so trusted code can route destructive calls through an approval gate. They are server-supplied hints: use them to require approval, never to skip it.

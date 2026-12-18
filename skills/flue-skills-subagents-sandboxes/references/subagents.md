@@ -37,7 +37,7 @@ Every agent's tool set includes a framework-owned **`task`** tool; delegates are
 2. The child runs as a **detached session in the parent's environment**, with its own context window, and runs to completion.
 3. **Only the child's final message returns** as the `task` result — not intermediate reasoning, tool calls, or file reads.
 
-The `task` tool is always present with a **fully static spec** (changing it would rewrite the serialized tools block and invalidate the provider's prompt cache), but its required `agent` parameter only resolves against declared delegates — with an empty roster the tool is inert. The model may also pass an optional `cwd` to point the child at a different working directory, and can forward images from the conversation by attachment id.
+The `task` tool is always present with a **fully static spec** (changing it would rewrite the serialized tools block and invalidate the provider's prompt cache), but its required `agent` parameter only resolves against declared delegates — with an empty roster the tool is inert. The model may also pass an optional `cwd` to point the child at a different working directory, and can forward images and documents from the conversation by attachment id.
 
 Two properties follow from fresh-context design:
 

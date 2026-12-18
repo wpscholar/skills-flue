@@ -13,13 +13,14 @@ export const checkInventory = defineTool({
   description: 'Check the stock level for one SKU.',
   input: v.object({ sku: v.string() }),
   output: v.object({ inStock: v.number(), warehouse: v.string() }),
+  timeoutMs: 15_000, // optional per-call bound
   async run({ data, signal, log, toolCallId }) {
     return { output: await inventory.lookup(data.sku) };
   },
 });
 ```
 
-Validates and returns the definition **frozen**. `useTool` accepts either a `defineTool` result or an inline object.
+Validates and returns the definition **frozen**. Also importable from the lighter `@flue/runtime/tool`. Other fields: `annotations` (MCP-style hints `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`; the runtime does not act on them). `useTool` accepts either a `defineTool` result or an inline object.
 
 ### Input
 
@@ -33,6 +34,7 @@ Must be a **top-level valibot object schema**. Arguments are parsed before `run`
 - A bare `string` return is shorthand for `{ output: <string> }`.
 - Returning nothing is allowed **only** when no `output` schema is declared.
 - Any other bare return (object, number, boolean, array, null) **throws**.
+- A non-conforming `output` throws `ToolOutputValidationError`; non-serializable output throws `ToolOutputSerializationError`; bad arguments throw `ToolInputValidationError` (returned to the model).
 - `terminate: true` ends the agent's turn once the current tool batch settles (same contract as `finish`/`give_up`).
 - An optional `output` valibot schema validates and types the result.
 
@@ -84,6 +86,7 @@ interface PromptOptions<S = undefined> {
   thinkingLevel?: ThinkingLevel;
   signal?: AbortSignal;
   images?: PromptImage[];
+  documents?: PromptDocument[]; // base64 PDFs; native on Anthropic, Google, OpenAI Responses
 }
 ```
 
@@ -127,3 +130,4 @@ Set changes are announced to the model in a `resources` signal at the next turn 
 | Tool never called, or called wrongly | Vague description. |
 | Interrupted call settles with an unknown-outcome error | Ordinary (non-durable) tool. Expected behavior. |
 | `AbortError` mentioning work may still be running | The `run` ignored its `signal`. |
+| `Tool "<name>" timed out after <ms>ms` | `timeoutMs` expired (`ToolTimeoutError`); the model can retry. |

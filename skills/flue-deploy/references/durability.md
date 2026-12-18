@@ -57,6 +57,12 @@ IssueTriage.durability = { maxAttempts: 5, timeoutMs: 7_200_000 };
 
 > The static is applied by the platform while the agent function is *not* running, so it stays in force after a crash — including a crash in the agent's own render. The timeout is the total wall-clock budget from the first attempt's start; turn-boundary joins and response continuations do not extend it.
 
+## Recovery by target
+
+Records and recovery decisions are identical on both targets; what differs is who owns a conversation and how a replacement wakes. Node: lease-based, startup reconciliation plus periodic lease scans (`references/node-target.md`). Cloudflare: structural ownership (one DO per conversation), wake-driven recovery (`references/cloudflare-target.md`). On Cloudflare a direct prompt is requeued only if provably never applied; otherwise a terminal interruption advisory is recorded rather than replaying provider work. Dispatched inputs dedupe on `submissionId`. Settled submissions and dispatch receipts are retained indefinitely, so keep secrets out of messages.
+
+> Doc discrepancy: `guide/durability` says the timeout is enforced **preemptively** (abort signal at the deadline, hung `run` abandoned); `reference/agent-api` (`DurabilityConfig`) says it is checked **cooperatively** (before each turn and before recovery work, not during a provider call). Plan for the weaker guarantee: a hung provider call can outlive `timeoutMs`, bounded in the end by the attempt budget.
+
 ## Durable tools
 
 `durable: true` + `step.do(name, fn)`. Each completed step durably records its returned value before resolving; on recovery the whole call re-runs, completed steps return recorded values without executing, and execution continues from the first unfinished step. Step records are keyed to the tool call id, so they carry across attempts of the same call and are scoped to it.

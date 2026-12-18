@@ -86,6 +86,20 @@ Flue's published docs have a few known-bad spots as of August 2026. Each is call
 - **`thinkingLevel`** values differ between `guide/models` and `reference/agent-hooks-api`.
 - **`observe()`'s `live` default** is documented as `'long-poll'` in `sdk/flue-client` and as SSE-with-fallback in `guide/migration`.
 
+### Re-checked against 2.3.1 (December 2026)
+
+All seven skills were re-audited against the docs bundled with `@flue/cli` 2.3.1. Still-open doc contradictions, so check `flue docs` and the package types before relying on either side:
+
+- `thinkingLevel`: `guide/models` lists `'max'`; `reference/agent-hooks-api` and the `ThinkingLevel` type do not.
+- `observe()` `live` default: `sdk/flue-client` says `'long-poll'`; `guide/react` and `guide/migration` say SSE with fallback. Pass `live` explicitly.
+- Generated wrangler file: `reference/configuration` says Flue never writes one; `guide/deploy` and `guide/cloudflare-target` still describe `.flue-vite.wrangler.jsonc`.
+- Durability timeout: `guide/durability` says preemptive; `reference/agent-api` says cooperative.
+- `nodejs_compat`: some pages say you author it; `reference/configuration` says `flueWorkerConfig()` adds it.
+- Eval harness base URL variable: `guide/evals` uses `FLUE_AGENT_URL`; `ecosystem/tooling/vitest-evals` uses `FLUE_BASE_URL`.
+- Dev CORS: `guide/node-target` says reflected origin; `reference/configuration` says localhost-only.
+
+Cloudflare Access, D1 and `@cloudflare/vitest-pool-workers` are not covered by the Flue docs. The one Access note in `flue-serving-and-clients` is Cloudflare knowledge and is labeled as such.
+
 ## Authoring
 
 1. Copy an existing skill directory to `skills/<skill-name>/`.

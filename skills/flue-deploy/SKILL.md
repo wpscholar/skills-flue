@@ -10,7 +10,7 @@ description: >-
 
 # Deploying Flue
 
-`vite build` produces the artifact. The target is auto-detected from the Vite plugin array, or set with `target` in `flue.config.ts`.
+`vite build` produces the artifact. The target is auto-detected from the Vite plugin array (`@cloudflare/vite-plugin` present means Cloudflare), or set with `target` in `flue.config.ts`. `@flue/cli` needs Node 22.19+ (the Node build targets `node22`), so Node 26 is fine.
 
 Current API: `flue docs read guide/deploy` · `guide/cloudflare-target` · `guide/node-target` · `guide/durability`
 
@@ -34,14 +34,20 @@ Recovery behavior, `local()`, and `sqlite()` on this target: `references/node-ta
 
 ## Cloudflare
 
-`flue()` must appear **before** `@cloudflare/vite-plugin` in the plugins array. Flue generates one Durable Object class and binding per exported agent function:
+`flue()` must appear **before** `cloudflare()`, and `cloudflare()` must be passed `config: flueWorkerConfig()` — both mistakes are build errors. `package.json` needs `"type": "module"`.
+
+```ts
+plugins: [flue(), cloudflare({ config: flueWorkerConfig() })]   // flueWorkerConfig from '@flue/vite'
+```
+
+Flue generates one Durable Object class and binding per exported agent function:
 
 ```
 export function SupportChat() {…}  →  class FlueSupportChatAgent
                                       env.FLUE_SUPPORT_CHAT_AGENT
 ```
 
-Gitignore `.flue-vite/` and `.flue-vite.wrangler.jsonc` — both are generated. Your `wrangler.jsonc` is **never modified**; the build merges it and `vite build` writes the finalized config into `dist/`. Deploy with plain `wrangler deploy` from the project root.
+Gitignore `.flue-vite/` and `.flue-vite.wrangler.jsonc` — both are generated. Your `wrangler.jsonc` is **never modified**; `vite build` writes the finalized config into `dist/` with a deploy redirect. Deploy with `vite build && wrangler deploy` from the project root, no `--config` (try `wrangler deploy --dry-run` first).
 
 You must author two things:
 
@@ -74,7 +80,9 @@ Adding an agent is three steps: the exported function in a `'use agent'` module,
 
 Set `agentName` on every agent from the start and this problem mostly disappears.
 
-`cloudflare.ts` carries Worker-level non-HTTP handlers (`scheduled`, queues, email) and your own DO/Workflow classes as named exports. **It must not export a default `fetch` handler** — HTTP composition stays in `app.ts`. Update `run_worker_first` to cover your actual mounts, e.g. `["/api/*", "/agents/*", "/channels/*"]`.
+`cloudflare.ts` carries Worker-level non-HTTP handlers (`scheduled`, queues, email) and your own DO/Workflow classes as named exports. **It must not export a default `fetch` handler** — HTTP composition stays in `app.ts`. When one Worker also serves static assets, update `assets.run_worker_first` to cover your actual mounts, e.g. `["/api/*", "/agents/*", "/channels/*"]`.
+
+Cron: declare `triggers.crons` in `wrangler.jsonc` (UTC only) and call `dispatch()` from the `scheduled` handler in `cloudflare.ts`'s default export — see the `flue-serving-and-clients` skill's `schedules.md`. App data (relational or otherwise) is **not** in Flue's DO storage and `db.ts` is rejected: bring your own bindings.
 
 Extending the generated DO with Agents SDK capabilities (`onStart`, `schedule`, `scheduleEvery`, `queue`), service bindings, Workers AI, and the sandbox options: `references/cloudflare-target.md`.
 
@@ -83,7 +91,7 @@ Extending the generated DO with Agents SDK capabilities (`onStart`, `schedule`, 
 | Target | Mechanism |
 |---|---|
 | Node | The host's own environment. Built servers read only what is supplied at start. |
-| Cloudflare | `npx wrangler secret put ANTHROPIC_API_KEY`; `.dev.vars` locally. |
+| Cloudflare | `npx wrangler secret put ANTHROPIC_API_KEY`; `.dev.vars` locally (gitignore `.dev.vars*` and `.env*`; use `.dev.vars` *or* `.env`, not both). CI: `wrangler deploy --secrets-file <path>`. |
 | `cloudflare/...` models | No key at all — authorization and billing follow the Worker. |
 
 ## The durability contract
@@ -118,4 +126,5 @@ The timeout is total wall-clock from the first attempt's start; turn-boundary jo
 - Committing `.flue-vite.wrangler.jsonc`, or hand-writing `FLUE_*` bindings.
 - Shipping a Node build without `node_modules` or without a durable `db.ts`.
 - Treating `vite preview` as a CORS check.
+- Calling `cloudflare()` without `config: flueWorkerConfig()`, or listing it before `flue()`.
 - Assuming a redeploy is safe for in-flight durable work — a redeploy that removes a tool's `durable` flag or a subagent silently withdraws the recovery contract for calls in flight.
