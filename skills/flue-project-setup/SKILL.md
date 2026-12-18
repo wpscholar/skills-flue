@@ -22,14 +22,11 @@ flue docs read guide/project-layout
 flue docs search "source root"
 ```
 
-**Prefer this over the website.** It always matches the installed version, and parts of the published docs were stale as of Aug 2026:
-
-- **Do not trust the `index.md` raw-markdown mirrors.** On several pages (`cli/overview`, `cli/run`, `cli/init`, `guide/subagents`) `<url>index.md` served a **May 2026 pre-v2 snapshot** while the rendered HTML page was current. That snapshot advertises `flue dev`, `flue build`, `flue connect` and `flue logs` — none of which exist.
-- **`/docs/cli/run/` and `/docs/cli/init/`** were stale on the website too (removed workflow-era CLI, `defineConfig` from `@flue/cli/config`). The bundled 2.3.1 copies are correct; if the website disagrees with `flue docs`, `flue docs` wins.
+**Prefer this over the website.** It always matches the installed version; if the website disagrees with `flue docs`, `flue docs` wins.
 
 ## Scaffold
 
-Requires **Node.js ≥ 22.19** (later majors such as 26 are fine).
+Requires **Node.js 22.19 or newer**.
 
 ```bash
 npx flue init [dir]                          # interactive: prompts for target and server setup
@@ -65,7 +62,7 @@ export default defineConfig({
 });
 ```
 
-**`flue()` must come before `cloudflare()`**, and on Cloudflare pass `config: flueWorkerConfig()` — it injects the generated Worker entry (`main`), one Durable Object binding per agent, and `nodejs_compat`, and omitting it is a build error. The plugin also scans `'use agent'` modules and stamps each agent's durable identity as a string literal so minification can't corrupt it. Your `wrangler.jsonc` still owns the name, `compatibility_date` (≥ `2026-04-01`), `nodejs_compat`, and **Durable Object migrations** (`new_sqlite_classes` per agent class, e.g. `FlueTriageAgent`).
+**`flue()` must come before `cloudflare()`**, and on Cloudflare pass `config: flueWorkerConfig()` — it injects the generated Worker entry (`main`) and one Durable Object binding per agent, and omitting it is a build error. The plugin also scans `'use agent'` modules and stamps each agent's durable identity as a string literal so minification can't corrupt it. Your `wrangler.jsonc` still owns the name, `compatibility_date` (≥ `2026-04-01`), `nodejs_compat` (declare it yourself — `reference/configuration` says `flueWorkerConfig()` adds it, but `guide/cloudflare-target` and `guide/deploy` say you must), and **Durable Object migrations** (`new_sqlite_classes` per agent class, e.g. `FlueTriageAgent`).
 
 Commands: `vite dev` (port 5173), `vite build`, `vite preview`. There is no `flue dev` or `flue build`.
 
@@ -113,5 +110,5 @@ Read `references/migration-from-beta.md` before touching code. **Persisted state
 - Adding `db.ts` to a Cloudflare project (build error), or expecting it to be picked up by a `start()` script (pass `db:` directly).
 - Putting `cloudflare()` before `flue()` in the plugin array.
 - Mixing `.flue/` and `src/` and expecting both to be scanned.
-- Trusting `/docs/cli/run/`, `/docs/cli/init/`, or any `index.md` mirror; importing `defineConfig` from `@flue/cli/config`.
+- Importing `defineConfig` from `@flue/cli/config` (removed; v2 uses `@flue/runtime/config`).
 - Committing `.flue-vite/` or `.flue-vite.wrangler.jsonc` — both are generated; gitignore them.

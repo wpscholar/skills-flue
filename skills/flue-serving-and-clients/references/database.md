@@ -22,7 +22,7 @@ The bundled docs give **no Flue-managed relational store for your own data** —
 
 - Conversations, attachments and accepted submissions live in each agent's own Durable Object SQLite, automatically. `db.ts` is rejected on this target (`[flue] Custom persistence (db.ts) is not supported on the Cloudflare target`).
 - Application-owned storage is yours to declare: your own Durable Object classes exported from `src/cloudflare.ts` (binding in `durable_objects.bindings` plus an ordered `new_sqlite_classes` migration appended to the same history), R2, Queues, Hyperdrive. Agents reach them through `env` (`import { env } from 'cloudflare:workers'`).
-- **Do not write business data beside Flue's tables** in an agent's DO (e.g. via `getCloudflareContext().storage`, or `extend()` `base`/`wrap`): a persisted-format reset clears it. Flue stamps each DO database with a format version (`flue_meta`) and refuses to open a database stamped by an unknown or newer format, with no in-place migration.
+- **Keep application data in bindings you declare**, not in an agent DO's storage: that state sits behind Flue's persisted-format boundary. Flue stamps each DO database with a format version (`flue_meta`) and refuses to open a database stamped by an unknown or newer format, with no in-place migration.
 - Settled submission data and dispatch receipts are retained indefinitely; treat persisted inputs as sensitive and do not submit secrets in messages.
 
 For approval or audit records that tools write, keep them in your own binding and have the tool call it; Flue records only that the tool ran and what it returned.

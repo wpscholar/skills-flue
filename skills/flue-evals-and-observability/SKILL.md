@@ -85,7 +85,7 @@ Scope traps:
 
 ## Reading the stream
 
-Events carry `v`, `eventIndex`, `timestamp`, and correlation fields (`agentName`, `conversationId`, `instanceId`, `submissionId`, `operationId`, `turnId`, `taskId`). Families (27 types in the v3 vocabulary): agent lifecycle (`agent_start`/`agent_end`/`idle`), submission lifecycle (`submission_queued`/`submission_running`/`submission_recovery`/`submission_settled`), operations, turns, messages and deltas, `tool_start`/`tool`, `task_start`/`task`, compaction, and `log`.
+Events carry `v`, `eventIndex`, `timestamp`, and correlation fields (`agentName`, `conversationId`, `instanceId`, `submissionId`, `operationId`, `turnId`, `taskId`). Families (27 types in the v3 vocabulary): agent lifecycle (`agent_start`/`agent_end`/`idle`), submission lifecycle (`submission_queued`/`submission_running`/`submission_settled`), recovery (`submission_recovery`), operations, turns, messages and deltas, `tool_start`/`tool`, `task_start`/`task`, compaction, and `log`.
 
 Three traps:
 

@@ -2,7 +2,7 @@
 
 Live source: `flue docs read guide/subagents` · `flue docs read reference/agent-hooks-api` (`#usesubagent`)
 
-> The `.../guide/subagents/index.md` raw-markdown mirror serves a stale May 2026 snapshot documenting a removed API (`defineAgentProfile`, `defineAgent(() => ({...}))`, `subagents: [...]`). Several `index.md` mirrors are stale this way — trust `flue docs` or the rendered HTML page.
+> `defineAgentProfile`, `defineAgent(() => ({...}))` and `subagents: [...]` are the removed pre-v2 API. If you find them in an old snapshot or example, ignore them.
 
 A subagent is a named delegate an agent hands a focused task to. The delegate works in its own fresh context, with its own instructions and capabilities, and **only its final answer returns** to the parent's conversation.
 

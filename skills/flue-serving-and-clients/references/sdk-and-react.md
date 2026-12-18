@@ -148,4 +148,4 @@ During SSR the hook returns empty, idle state and opens no connections; a relati
 
 Full option and type reference: the `@flue/react` package README (`https://github.com/withastro/flue/tree/main/packages/react#readme`) and the `examples/react-chat` example.
 
-> Known doc discrepancy, still present in 2.3.1: `sdk/flue-client` says `observe()`'s `live` option defaults to `'long-poll'`; `guide/react` and `guide/migration` say SSE with long-poll fallback. Don't rely on the default: pass `live: 'sse'` or `'long-poll'` explicitly. (`sdk/flue-client` also omits `idempotencyKey` from `AgentPromptOptions` while `guide/react` lists it among send controls.)
+> Known doc discrepancy, still present in 2.3.1: `sdk/flue-client` and `sdk/events` say `observe()`'s `live` option defaults to long-poll; `guide/migration` says SSE with long-poll fallback (`guide/react` says the same for the `useFlueAgent` hook). Don't rely on the default: pass `live: 'sse'` or `'long-poll'` explicitly. (`sdk/flue-client` also omits `idempotencyKey` from `AgentPromptOptions` while `guide/react` lists it among send controls.)

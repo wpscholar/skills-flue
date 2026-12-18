@@ -10,7 +10,7 @@ description: >-
 
 # Deploying Flue
 
-`vite build` produces the artifact. The target is auto-detected from the Vite plugin array (`@cloudflare/vite-plugin` present means Cloudflare), or set with `target` in `flue.config.ts`. `@flue/cli` needs Node 22.19+ (the Node build targets `node22`), so Node 26 is fine.
+`vite build` produces the artifact. The target is auto-detected from the Vite plugin array (`@cloudflare/vite-plugin` present means Cloudflare), or set with `target` in `flue.config.ts`. `@flue/cli` needs Node 22.19+ (the Node build targets `node22`).
 
 Current API: `flue docs read guide/deploy` · `guide/cloudflare-target` · `guide/node-target` · `guide/durability`
 

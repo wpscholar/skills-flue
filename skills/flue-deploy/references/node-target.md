@@ -12,7 +12,7 @@ node dist/server.mjs
 - `dist/server.mjs` — the self-starting server: HTTP routing, agent dispatch, durable conversation streaming.
 - `dist/app.mjs` — the non-listening chunk the server imports.
 - Default port `3000`; override with `PORT`.
-- Requires Node 22.19+ (`@flue/cli`); the build targets `node22`, so newer Node (26) runs it unchanged.
+- Requires Node 22.19+ (`@flue/cli`); the build targets `node22`.
 - **Dependencies are externalized, not bundled.** Deploy `node_modules` alongside, or package them in a container.
 
 ## Local development
@@ -70,7 +70,7 @@ For per-session isolation or specialized environments, remote adapters connect t
 
 ## Testing and standalone scripts
 
-`start({ agents, db?, env?, providers? })` from `@flue/runtime/node` boots the runtime with no HTTP surface, for scripts and test suites (`await using flue = await start(...)`, or `stop()`). One runtime per process, so one `start()` per Vitest file. It does not read `db.ts`; it defaults to in-memory SQLite. In tests use a faux provider (`fauxProvider(...)` from `@earendil-works/pi-ai` plus `setProvider(faux.provider)`). Custom persistence adapters can be checked with the suites in `@flue/runtime/test-utils`.
+`start({ agents, db?, env?, providers? })` from `@flue/runtime/node` boots the runtime with no HTTP surface, for scripts and test suites (`await using flue = await start(...)`, or `stop()`). One runtime per process, so one `start()` per Vitest file. `db` defaults to in-memory SQLite (nothing survives exit); pass an adapter to persist. In tests use a faux provider (`fauxProvider(...)` from `@earendil-works/pi-ai` plus `setProvider(faux.provider)`). Custom persistence adapters can be checked with the suites in `@flue/runtime/test-utils`.
 
 ## `sqlite()`
 

@@ -36,7 +36,7 @@ Every event carries the event-format version (`v: 3`), a per-context `eventIndex
 |---|---|
 | `agent_start`, `agent_end`, `idle` | Agent loop lifecycle |
 | `submission_queued`, `submission_running` | Admission and each attempt start (at-least-once; `submission_running` re-emits on every recovery attempt). With `submission_settled`, keyed by `submissionId`, they give a supported busy/idle derivation per instance |
-| `submission_recovery` | A durable submission is being recovered after interruption |
+| `submission_recovery` | A coordinator recovery/reconciliation step failed or skipped work and was contained instead of terminalizing the submission — the alerting companion to `submission_settled` |
 | `submission_settled` | A durable submission reached `completed`, `failed`, or `aborted` — **the reliable terminal signal** |
 | `operation_start`, `operation` | Prompt, skill, task, shell, and compact operation boundaries, with duration and rolled-up usage |
 | `turn_start`, `turn_request`, `turn`, `turn_messages` | Model turns |

@@ -11,7 +11,7 @@ import { flue, flueWorkerConfig } from '@flue/vite';
 export default defineConfig({ plugins: [flue(), cloudflare({ config: flueWorkerConfig() })] });
 ```
 
-- `flueWorkerConfig()` contributes exactly: `main` (virtual `virtual:flue/worker`, unless your wrangler sets its own `main`), one DO binding per agent, the `nodejs_compat` flag, and validation that `compatibility_date` is `YYYY-MM-DD` and **>= 2026-04-01**. Everything else in your wrangler config (name, DOs, containers, R2, migrations, `triggers`) passes through untouched. A user binding that collides with a reserved `FLUE_*_AGENT` name is a build error.
+- `flueWorkerConfig()` contributes exactly: `main` (virtual `virtual:flue/worker`, unless your wrangler sets its own `main`), one DO binding per agent, the `nodejs_compat` flag, and validation that `compatibility_date` is `YYYY-MM-DD` and **>= 2026-04-01**. Everything else in your wrangler config (name, DOs, containers, R2, migrations, `triggers`) passes through untouched. A user binding on a reserved `FLUE_*_AGENT` name must match Flue's generated binding exactly (same `class_name`, no `script_name`/`environment`); a conflicting one is a build error.
 - Build errors to expect: `cloudflare()` before `flue()`; `cloudflare()` without `config: flueWorkerConfig()`; `target: 'cloudflare'` without the plugin; the plugin wrapped in a Promise or injected by another plugin.
 - `package.json`: `"type": "module"` (the Cloudflare plugin is ESM-only), scripts `dev: vite dev`, `build: vite build`, `deploy: vite build && wrangler deploy`.
 - Provider keys: `.dev.vars` locally (gitignore `.dev.vars*` and `.env*`), `npx wrangler secret put NAME` deployed, `wrangler deploy --secrets-file <path>` in CI. `cloudflare/...` models need no key.
@@ -43,7 +43,7 @@ Direct HTTP prompts and `dispatch(...)` inputs enter the same per-conversation q
 
 ## Application data and secrets
 
-Flue's DO SQLite holds only runtime state (streams, attachments, submissions). Your own data goes in bindings you declare: your DO classes exported by name from `cloudflare.ts` (binding under `durable_objects.bindings`, plus a `new_sqlite_classes` entry **appended** to the same migration history), R2, Queues, Hyperdrive, Browser Rendering, Send Email. D1 is not mentioned in the 2.3.1 docs (unverified). Never write business data into an agent DO's own storage; a persisted-format reset deletes it. Read bindings with `import { env } from 'cloudflare:workers'`.
+Flue's DO SQLite holds runtime state (streams, attachments, submissions). Keep application data in bindings you declare: your DO classes exported by name from `cloudflare.ts` (binding under `durable_objects.bindings`, plus a `new_sqlite_classes` entry **appended** to the same migration history), R2, Queues, Hyperdrive, Browser Rendering, Send Email. D1 is not mentioned in the 2.3.1 docs (unverified). An agent DO's state sits behind Flue's persisted-format boundary: there is no in-place format migration, so state stamped by a different format version must be cleared or its class retired. Read bindings with `import { env } from 'cloudflare:workers'`.
 
 Secrets are Worker secrets (`wrangler secret put`), read through `env` / the runtime's provider resolution; never put them in messages — settled submissions and dispatch receipts are retained indefinitely.
 
@@ -164,7 +164,7 @@ export const cloudflare = extend({
 ```
 
 - Both callbacks type against `CloudflareAgentLike` — a structural view of the Agents SDK base covering `state`, `setState()`, `onStart()`, `schedule()`, `scheduleEvery()`, `queue()`. Typos fail at typecheck. Pass explicit `TBase`/`TEnv` for richer shapes.
-- Native SDK callbacks (`onStart`, `schedule` callbacks) run as plain DO activity: they get no Flue harness or session automatically.
+- Native SDK `schedule()`/`scheduleEvery()` callbacks share the DO's alarm with agent execution: one that comes due while a response is running fires after that response settles.
 - **Do not override Flue-owned `fetch()`, `onRequest()`, `onFiberRecovered()`, or `alarm()`.**
 - **Do not add a Worker cron trigger solely to reach `scheduleEvery(...)`** — the Agents SDK scheduling APIs run inside the generated DO after creation. If the application must create the first conversation, expose an authenticated bootstrap route in `app.ts` or get the DO namespace from `env`.
 

@@ -136,9 +136,9 @@ FLUE_AGENT_URL=https://preview.example.com/agents/service-status npm run evals
 npx vitest-evals serve vitest-results.json
 ```
 
-The generated harness may read `FLUE_BASE_URL` instead of `FLUE_AGENT_URL` (the vitest-evals ecosystem page says `FLUE_BASE_URL`; the guide's snippets use `FLUE_AGENT_URL`) — check the generated `src/evals/harness.ts`. In-process suites need provider credentials in the environment. HTTP suites additionally need a reachable target — start the dev server or point at a deployment.
+The generated harness may read `FLUE_BASE_URL` instead of `FLUE_AGENT_URL` (the vitest-evals ecosystem page says `FLUE_BASE_URL`; the guide's snippets use `FLUE_AGENT_URL`). They take different values: `FLUE_BASE_URL` is the app's base URL (`https://preview.example.com`), `FLUE_AGENT_URL` the full agent mount URL (`.../agents/service-status`) — check the generated `src/evals/harness.ts`. In-process suites need provider credentials in the environment. HTTP suites additionally need a reachable target — start the dev server or point at a deployment.
 
-**Keep evals as a separate CI job** from unit tests: slower, token-consuming, and capable of failing for reasons unrelated to the code change. Protected routes (e.g. Cloudflare Access) need `token` or `headers` on `createFlueClient(...)`. The `vitest-evals` blueprint adds an `evals:json` script writing `vitest-results.json`, publishable via the `getsentry/vitest-evals` GitHub Action; reports contain prompts, tool payloads and errors, so review retention first. `vitest-evals` has no Braintrust reporter.
+**Keep evals as a separate CI job** from unit tests: slower, token-consuming, and capable of failing for reasons unrelated to the code change. Protected routes need `token` or `headers` on `createFlueClient(...)`. The `vitest-evals` blueprint adds an `evals:json` script writing `vitest-results.json`, publishable via the `getsentry/vitest-evals` GitHub Action; reports contain prompts, tool payloads and errors, so review retention first. `vitest-evals` has no Braintrust reporter.
 
 ## What to assert on
 

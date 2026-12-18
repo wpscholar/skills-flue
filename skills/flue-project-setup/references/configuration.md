@@ -65,7 +65,7 @@ import { flue, flueWorkerConfig } from '@flue/vite';
 // plugins: [flue(), cloudflare({ config: flueWorkerConfig() })]
 ```
 
-Must be called after `flue()`. Contributes `main` (`virtual:flue/worker`, unless your wrangler config sets its own), one Durable Object binding per scanned agent, and `nodejs_compat`; validates a set `compatibility_date` is ≥ `2026-04-01`. Never edits your `wrangler.jsonc` — the merge goes to gitignored `.flue-vite.wrangler.jsonc`. Migrations stay yours. Do not hand-author `FLUE_*` bindings. Detected wiring errors: `target: 'cloudflare'` without the plugin, `cloudflare()` before `flue()`, `cloudflare()` without `config: flueWorkerConfig()`.
+Must be called after `flue()`. Contributes `main` (`virtual:flue/worker`, unless your wrangler config sets its own), one Durable Object binding per scanned agent, and `nodejs_compat`; validates a set `compatibility_date` is ≥ `2026-04-01`. Never edits your `wrangler.jsonc`. (Docs disagree on the rest: `reference/configuration` says Flue never writes a wrangler file and that it adds `nodejs_compat`; `guide/cloudflare-target` describes a generated `.flue-vite.wrangler.jsonc` and says you declare `nodejs_compat`. Declare `nodejs_compat` yourself.) Migrations stay yours. Do not hand-author `FLUE_*` bindings. Detected wiring errors: `target: 'cloudflare'` without the plugin, `cloudflare()` before `flue()`, `cloudflare()` without `config: flueWorkerConfig()`.
 
 ## CLI
 

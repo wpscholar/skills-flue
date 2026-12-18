@@ -79,7 +79,7 @@ The bundled 2.3.1 docs never mention Cloudflare Access, so the Access specifics 
 
 - Verify the Access JWT (`Cf-Access-Jwt-Assertion`) in `app.ts` middleware against your team's JWKS and audience, even though Access fronts the hostname. Edge-only enforcement leaves other routes into the Worker (`workers.dev`, preview URLs) unguarded unless disabled or covered.
 - Static assets are served *before* the Worker unless `assets.run_worker_first` lists every prefix where `app.ts` mounts agents or channels.
-- Cron `scheduled` handlers and `dispatch()` bypass HTTP middleware (and Access) by design. Inbound channel webhooks cannot pass an Access login: leave their path out of the Access policy and rely on the channel's signature check.
+- Cron `scheduled` handlers and `dispatch()` bypass HTTP middleware by design (Flue docs). Cloudflare-side: Access does not apply to them, and provider webhooks can't complete an Access login, so leave channel paths out of the Access policy and rely on the channel's signature check.
 
 ## Reaching an agent from server code
 

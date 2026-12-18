@@ -79,19 +79,17 @@ Prefer `flue docs` over the website, and over the website's raw-markdown mirrors
 
 ## Documentation traps encoded here
 
-Flue's published docs have a few known-bad spots as of August 2026. Each is called out in the relevant skill:
+Flue's published docs have a few known-bad spots. Each is called out in the relevant skill. (The `index.md` mirrors and the `cli/run` / `cli/init` pages that served a stale pre-v2 snapshot in mid-2026 are current again as of December 2026.)
 
-- **The `index.md` raw-markdown mirrors are not reliable.** Appending `index.md` to a docs URL returns markdown, but on several pages it serves a **May 30, 2026 pre-v2 snapshot** while the rendered HTML page is current (Jul 2026). Confirmed stale mirrors: `cli/overview`, `cli/run`, `cli/init`, `guide/subagents`. `/docs/cli/overview/index.md` still advertises `flue dev`, `flue build`, `flue connect`, `flue logs` and a `--target/--root/--output/--config` option set, none of which exist in v2. **Use `flue docs` (offline and version-matched) or the rendered HTML page.**
-- **`/docs/cli/run/` and `/docs/cli/init/`** are stale in rendered form too, documenting the removed workflow-era CLI and `defineConfig` imported from `@flue/cli/config` (v2 uses `@flue/runtime/config`). Use `cli/overview` and `guide/migration`.
 - **`thinkingLevel`** values differ between `guide/models` and `reference/agent-hooks-api`.
 - **`observe()`'s `live` default** is documented as `'long-poll'` in `sdk/flue-client` and as SSE-with-fallback in `guide/migration`.
 
 ### Re-checked against 2.3.1 (December 2026)
 
-All seven skills were re-audited against the docs bundled with `@flue/cli` 2.3.1. Still-open doc contradictions, so check `flue docs` and the package types before relying on either side:
+All seven skills were re-audited against the docs bundled with `@flue/cli` 2.3.1, then cross-checked against flueframework.com (pages last updated Jul–Sep 2026). Still-open doc contradictions, so check `flue docs` and the package types before relying on either side:
 
 - `thinkingLevel`: `guide/models` lists `'max'`; `reference/agent-hooks-api` and the `ThinkingLevel` type do not.
-- `observe()` `live` default: `sdk/flue-client` says `'long-poll'`; `guide/react` and `guide/migration` say SSE with fallback. Pass `live` explicitly.
+- `observe()` `live` default: `sdk/flue-client` and `sdk/events` say long-poll; `guide/migration` says SSE with fallback (`guide/react` says so for `useFlueAgent`). Pass `live` explicitly.
 - Generated wrangler file: `reference/configuration` says Flue never writes one; `guide/deploy` and `guide/cloudflare-target` still describe `.flue-vite.wrangler.jsonc`.
 - Durability timeout: `guide/durability` says preemptive; `reference/agent-api` says cooperative.
 - `nodejs_compat`: some pages say you author it; `reference/configuration` says `flueWorkerConfig()` adds it.

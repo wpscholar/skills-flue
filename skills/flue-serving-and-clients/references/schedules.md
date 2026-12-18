@@ -67,7 +67,7 @@ export default {
 
 - **Cloudflare evaluates cron expressions in UTC. There is no timezone option.**
 - A Cloudflare Worker has a single `scheduled` handler, so when `crons` lists several patterns, use `controller.cron` to identify which one fired.
-- `dispatch(...)` here needs no mount and bypasses HTTP middleware, admitting durably to the agent's Durable Object before resolving. Because it bypasses HTTP middleware, a cron-driven agent is unaffected by (and unprotected by) any auth or Cloudflare Access policy in front of the Worker's routes.
+- `dispatch(...)` here needs no mount and bypasses HTTP middleware, admitting durably to the agent's Durable Object before resolving. Because it bypasses HTTP middleware, route-level auth in `app.ts` does not apply to a cron-driven agent.
 - `scheduled(controller, env)` also receives `env`, so it can reach your own bindings (e.g. a Durable Object) before dispatching. The handler lives in the **default export of `src/cloudflare.ts`** (path configurable via the `cloudflare` field in `flue.config.ts`) and must not define `fetch`.
 - To test a handler locally, `flue run` does not emulate Cloudflare (agents importing `cloudflare:*` fail under it); use `vite dev`. Whether `wrangler`'s scheduled-event test endpoint works with the Flue-generated entry is not covered by the bundled docs.
 - **Nothing durable exists until `dispatch(...)` resolves**, so a handler that throws before admission delivers nothing for that fire. Keep the handler thin: dispatch and return.

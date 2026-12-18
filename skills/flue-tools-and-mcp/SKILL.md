@@ -101,7 +101,7 @@ The tool set is program logic — declare it from scratch each render. Gate on p
 
 ## Approval gates
 
-Flue has no built-in approval API. Never make `run` wait for a person (the wait burns the durability timeout and an interrupted call is not re-run). Instead: `run` stores the exact arguments in `usePersistentState` keyed by `toolCallId` and returns `{ output: { status: 'pending_approval', ... }, terminate: true }`; a trusted route authenticates the approver and `dispatch`es the decision as a signal (keyed `idempotencyKey: approval:<id>` so the first decision wins); a `useAgentStart` callback runs the **stored** arguments and `append`s the outcome. Make `execute` idempotent (pass the approval id as the key) and decide what happens when no person is present. Full hook and route: `flue docs read guide/tools` (Approval gates).
+Flue has no built-in approval API. Never make `run` wait for a person: a new message only joins the response at a turn boundary, so the approval could never arrive (and the wait burns the durability timeout; an interrupted call is not re-run). Instead: `run` stores the exact arguments in `usePersistentState` keyed by `toolCallId` and returns `{ output: { status: 'pending_approval', ... }, terminate: true }`; a trusted route authenticates the approver and `dispatch`es the decision as a signal (keyed `idempotencyKey: approval:<id>` so the first decision wins); a `useAgentStart` callback runs the **stored** arguments and `append`s the outcome. Make `execute` idempotent (pass the approval id as the key) and decide what happens when no person is present. Full hook and route: `flue docs read guide/tools` (Approval gates).
 
 ## Authorization
 
