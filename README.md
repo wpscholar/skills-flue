@@ -104,6 +104,7 @@ D1 and `@cloudflare/vitest-pool-workers` are not covered by the Flue docs. Edge 
 2. `name` in the frontmatter must match the directory name and stay globally unique across every skill source (installs flatten to the directory name). Keep the `flue-` prefix.
 3. `description` is injected into every session at the installed scope — keep it ~40–60 trigger-rich words covering **what it does and when to load it**.
 4. Keep `SKILL.md` under ~150 lines; push detail into `references/`.
-5. Test with `--from-local`, then commit and push.
+5. Run `pnpm install && pnpm run verify` (Node 26.9+). It checks relative links, heading anchors, `references/...` pointers in each `SKILL.md`, and that fenced YAML and JSON parses; CI runs the same. Label JSON that has comments `jsonc`, which is not parsed.
+6. Test with `--from-local`, then commit and push.
 
 Provenance metadata added by `gh skill install` points back here, so `gh skill update --all` refreshes these alongside third-party sources.
