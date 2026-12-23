@@ -16,7 +16,7 @@ export default defineConfig({
 });
 ```
 
-```json
+```jsonc
 // package.json
 { "scripts": { "evals": "vitest run --config vitest.evals.config.ts" } }
 ```
